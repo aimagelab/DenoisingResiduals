@@ -1,0 +1,1639 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Remember, but Drop the Clocks — Denoising Residuals</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' %3E%3Cdefs%3E%3ClinearGradient id='fb' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236f97d2'/%3E%3Cstop offset='1' stop-color='%232b65ac'/%3E%3C/linearGradient%3E%3ClinearGradient id='fg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f7d57a'/%3E%3Cstop offset='1' stop-color='%23d9970d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='8.3' cy='15.7' r='7.9' fill='url%28%23fb%29'/%3E%3Ccircle cx='8.3' cy='15.7' r='6.00' fill='%23fffdf7'/%3E%3Cpath d='M8.3 15.7L10.23 18.00M8.3 15.7L4.24 18.04' stroke='%230f1a2e' stroke-width='1.26' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='8.3' cy='15.7' r='1.03' fill='%232b65ac'/%3E%3Ccircle cx='15.9' cy='8.3' r='9.1' fill='%23fbfaf6'/%3E%3Ccircle cx='15.9' cy='8.3' r='8.0' fill='url%28%23fg%29'/%3E%3Ccircle cx='15.9' cy='8.3' r='6.08' fill='%23fffdf7'/%3E%3Cpath d='M15.9 8.3L13.41 6.56M15.9 8.3L20.01 5.93' stroke='%230f1a2e' stroke-width='1.28' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='15.9' cy='8.3' r='1.04' fill='%23d9970d'/%3E%3C/svg%3E" />
+  <meta name="description" content="Remember, but Drop the Clocks: Training-Free Denoising Residuals for Multimodal Diffusion Language Models." />
+  <meta name="theme-color" content="#183a72" />
+  <meta property="og:title" content="Remember, but Drop the Clocks: Training-Free Denoising Residuals for Multimodal Diffusion Language Models" />
+  <meta property="og:description" content="Keep what the model has computed, drop when it was computed: a training-free way for multimodal diffusion language models to reuse their own past computation." />
+  <meta property="og:image" content="https://aimagelab.github.io/denoising_residuals/assets/figures/method.webp" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@400;500;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400;1,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #fbfaf6;
+      --surface: #ffffff;
+      --panel: #f4f3ee;
+      --ink: #0f1a2e;
+      --text: #2b3446;
+      --muted: #687287;
+      --line: #e5e3dc;
+      --navy: #183a72;
+      --blue: #2b65ac;
+      --sky: #9dbbe6;
+      --blue-tint: #f1f6fc;
+      --gold: #d9970d;
+      --gold-2: #f2c14e;
+      --gold-soft: #fcf0d0;
+      --gold-tint: #fdf8ea;
+      --gold-deep: #8f6100;
+      --mint: #1e8a5a;
+      --mint-soft: #dcf2e6;
+      --mint-tint: #f1faf5;
+      --rose: #c8372f;
+      --rose-soft: #fbe2df;
+      --base: #8f9bb0;
+      --radius: 18px;
+      --shadow: 0 1px 2px rgba(15, 26, 46, .04), 0 10px 30px rgba(15, 26, 46, .07);
+      --shadow-lg: 0 2px 4px rgba(15, 26, 46, .05), 0 24px 60px rgba(15, 26, 46, .12);
+      --max: 1140px;
+      --display: "Inter Tight", "Inter", system-ui, sans-serif;
+      --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --math: "STIX Two Text", "Cambria Math", "Times New Roman", serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+    body { margin: 0; background: var(--paper); color: var(--text); font-family: var(--sans); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    body::before, body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(70px); opacity: .55; }
+    body::before { width: 720px; height: 560px; top: -180px; right: -160px; background: radial-gradient(closest-side, rgba(157, 187, 230, .75), rgba(157, 187, 230, 0)); transform: translate(var(--cx, 0), var(--cy, 0)); }
+    body::after { width: 640px; height: 520px; bottom: -220px; left: -200px; background: radial-gradient(closest-side, rgba(242, 193, 78, .55), rgba(242, 193, 78, 0)); transform: translate(var(--cx2, 0), var(--cy2, 0)); }
+    img { max-width: 100%; display: block; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    strong { color: var(--ink); font-weight: 600; }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 28px; }
+    @media (max-width: 600px) { .wrap { padding: 0 16px; } }
+    .mth { font-family: var(--math); font-style: italic; white-space: nowrap; letter-spacing: .01em; }
+    .mth b { font-style: normal; font-weight: 600; }
+    .mth sup, .mth sub { font-size: .68em; font-style: normal; }
+    .r { color: var(--rose); font-weight: 700; }
+    .g { color: var(--mint); font-weight: 700; }
+
+    /* ---------- progress + nav ---------- */
+    .progress { position: fixed; top: 0; left: 0; height: 3px; width: 100%; z-index: 60; transform-origin: 0 50%; transform: scaleX(0); background: linear-gradient(90deg, var(--blue), var(--gold-2)); }
+    .nav { position: sticky; top: 0; z-index: 50; background: rgba(251, 250, 246, .8); backdrop-filter: saturate(1.5) blur(14px); -webkit-backdrop-filter: saturate(1.5) blur(14px); border-bottom: 1px solid rgba(229, 227, 220, .8); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 58px; gap: 18px; }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-family: var(--display); font-weight: 700; font-size: 1rem; color: var(--ink); white-space: nowrap; }
+    .brand:hover { text-decoration: none; }
+    .brand svg { width: 36px; height: 24px; filter: drop-shadow(0 1px 1.5px rgba(15, 26, 46, .22)); }
+    .nav-links { display: flex; gap: 20px; align-items: center; }
+    .nav-links a { color: var(--muted); font-size: .86rem; font-weight: 500; }
+    .nav-links a:hover, .nav-links a.active { color: var(--ink); text-decoration: none; }
+    .nav-links .pill { color: var(--ink); border: 1px solid var(--line); background: var(--surface); padding: 6px 13px; border-radius: 999px; font-weight: 600; }
+    .nav-links .pill.soon { color: var(--muted); background: var(--panel); cursor: default; }
+    @media (max-width: 920px) { .nav-links a:not(.pill) { display: none; } }
+
+    /* ---------- hero ---------- */
+    .hero { --h1: clamp(3.2rem, 8vw, 6.6rem); padding: 40px 0 56px; position: relative; }
+    .hero-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: 48px; align-items: center; }
+    @media (max-width: 980px) { .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 34px; } }
+    .hero-copy { position: relative; }
+    .hero h1 { font-family: var(--display); font-weight: 800; letter-spacing: -.045em; line-height: .9; font-size: var(--h1); color: var(--ink); margin: 0 0 26px; position: relative; z-index: 1; }
+    .hero h1 .line { display: block; }
+    .hero h1 .grad { background: linear-gradient(92deg, var(--blue) 0%, #5c7fc0 40%, var(--gold) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
+    .hero h1 .clocks { position: relative; display: inline-block; }
+    /* the full stop is a nail: two clocks on one rope get caught on it */
+    .nail { display: inline-block; width: .17em; height: .17em; margin-left: .035em; border-radius: 50%; vertical-align: baseline; background: radial-gradient(circle at 34% 30%, #ffffff 0 14%, #c9d0db 34%, #7d8899 72%, #4b5566 100%); box-shadow: 0 .025em .05em rgba(15, 26, 46, .45), inset 0 0 0 .012em rgba(15, 26, 46, .35); }
+    .rope-cv { position: absolute; pointer-events: none; z-index: 8; }
+    /* space for the hanging clocks is reserved statically, so no text moves when they land */
+    .hero .sub { font-family: var(--display); font-weight: 700; font-size: clamp(1.1rem, 2vw, 1.42rem); letter-spacing: -.015em; color: var(--ink); line-height: 1.3; margin: 0 0 16px; max-width: min(600px, calc(var(--h1) * 3.95)); }
+    /* the method name: slightly larger, in the title's blue, over a gold underline swipe (the paper's colour for the method) */
+    .hero .sub .method { position: relative; display: inline-block; white-space: nowrap; isolation: isolate; font-size: 1.08em; }
+    .hero .sub .method::before { content: ""; position: absolute; z-index: -1; left: -.12em; right: -.12em; bottom: .04em; height: .46em; border-radius: .14em; background: rgba(232, 176, 40, .5); transform-origin: 0 50%; transform: scaleX(0) rotate(-.6deg); animation: swipe .9s cubic-bezier(.6, 0, .2, 1) 1.4s forwards; }
+    @keyframes swipe { to { transform: scaleX(1) rotate(-.6deg); } }
+    .hero .sub .mtxt { font-weight: 800; color: var(--blue); }
+    @media (max-width: 980px) { .hero h1 { margin-bottom: calc(var(--h1) * 1.02 + 8px); } .hero .sub { max-width: 600px; } }
+    .authors { display: flex; flex-direction: column; gap: 2px; font-size: .94rem; font-weight: 600; color: var(--navy); }
+    .authors .arow { display: flex; flex-wrap: wrap; gap: 0 12px; }
+    @media (max-width: 600px) { .authors .arow { gap: 0 11px; } }
+    .authors sup, .affils sup { font-size: .7em; color: var(--gold-deep); margin-left: 1px; }
+    .affils > div:first-child { display: flex; flex-wrap: wrap; gap: 0 14px; }
+    .affils .af { white-space: nowrap; }
+    @media (max-width: 400px) { .affils .af { white-space: normal; } }
+    .affils .eq { font-size: .92em; }
+    .affils sup { margin: 0 2px 0 0; }
+    .authors .tbd { color: var(--muted); font-weight: 500; font-style: italic; }
+    .affils { color: var(--muted); font-size: .88rem; margin-top: 4px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; position: relative; z-index: 3; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 17px; border-radius: 12px; font-size: .9rem; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: transform .15s ease, box-shadow .15s ease; }
+    .btn svg { width: 17px; height: 17px; }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); box-shadow: var(--shadow); }
+    .btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn.off { color: var(--muted); background: var(--panel); cursor: default; }
+    .btn.off:hover { transform: none; box-shadow: none; }
+    .hero-visual { position: relative; min-height: 440px; }
+    /* give the teaser its own (untilted) GPU layer: otherwise a tilted card gets promoted to a layer of its own whenever it overlaps the
+       drifting background glow, and a tilted layer is resampled, which makes its text go soft depending on where it was dropped */
+    @media (min-width: 981px) { .hero-visual { will-change: transform; } }
+    @media (max-width: 980px) { .hero-visual { min-height: 0; max-width: 560px; } }
+    .shot { position: relative; margin: 0; background: var(--surface); padding: 12px 12px 14px; border-radius: 22px; box-shadow: var(--shadow-lg); border: 1px solid rgba(229, 227, 220, .9); transform: rotate(-2deg); width: 82%; margin-left: 9%; }
+    .shot img { border-radius: 14px; width: 100%; aspect-ratio: 512 / 423; object-fit: cover; }
+    .shot .q { position: absolute; left: 24px; top: 26px; background: rgba(255, 255, 255, .94); border-radius: 10px; padding: 6px 11px; font-size: .82rem; font-weight: 600; color: var(--ink); box-shadow: var(--shadow); }
+    .reply { position: absolute; z-index: 4; width: 52%; padding: 8px 11px 9px; border-radius: 13px; background: var(--surface); box-shadow: var(--shadow-lg); border: 1px solid var(--line); font-family: var(--mono); font-size: .72rem; line-height: 1.5; color: var(--text); cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; transition: box-shadow .15s ease; }
+    .reply.drag { cursor: grabbing; box-shadow: 0 4px 8px rgba(15, 26, 46, .08), 0 30px 70px rgba(15, 26, 46, .2); }
+    .reply .who { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: var(--sans); font-size: .66rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 4px; }
+    .reply .who .grip { margin-left: auto; color: #b3bac6; font-size: .8rem; letter-spacing: -.1em; }
+    .reply .mark { font-size: .85rem; font-weight: 800; }
+    .reply.base { left: -2%; top: 58%; rotate: -1.4deg; border-left: 4px solid var(--base); }
+    .reply.base .who { color: #5e6a80; }
+    .reply.ours { right: -2%; top: 74%; rotate: 1deg; border-left: 4px solid var(--gold); background: var(--gold-tint); }
+    .reply.ours .who { color: var(--gold-deep); }
+    .reply .mark.r::before { content: "✗"; } .reply .mark.g::before { content: "✓"; }
+    @media (max-width: 980px) { .shot { width: 100%; margin: 0; } .hero-visual .reply { position: relative; width: 100%; left: auto; right: auto; top: auto; margin-top: 12px; rotate: none; cursor: default; touch-action: auto; } .reply .who .grip { display: none; } }
+
+    /* ---------- sections ---------- */
+    section { padding: 64px 0; }
+    /* section divider: a short row of tokens that decodes, in random order, when it scrolls into view */
+    .divider { max-width: var(--max); margin: 0 auto; padding: 0 24px; height: 12px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; margin: 0 14px; }
+    .divider::before { background: linear-gradient(90deg, transparent, var(--line)); }
+    .divider::after { background: linear-gradient(90deg, var(--line), transparent); }
+    .hero + .divider { position: relative; z-index: 9; } /* above the rope canvas (z-index 8): a falling clock passes behind the tokens */
+    .divider i { flex: none; width: 9px; height: 9px; border-radius: 2.5px; border: 1.5px solid #cfd4dd; background: var(--paper); transition: background-color .35s ease, border-color .35s ease, transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+    .divider i.on { border-color: transparent; background: var(--c); transform: scale(1.12); }
+    .divider i.on.g { box-shadow: 0 0 0 3px rgba(242, 193, 78, .28); }
+    .kicker { font-size: .72rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--gold-deep); margin-bottom: 8px; }
+    h2 { font-family: var(--display); font-weight: 800; letter-spacing: -.035em; line-height: 1.04; font-size: clamp(1.85rem, 4vw, 2.8rem); color: var(--ink); margin: 0 0 12px; max-width: 880px; }
+    h3 { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; font-size: 1.15rem; line-height: 1.25; color: var(--ink); margin: 0 0 6px; }
+    .lead { font-size: 1.04rem; color: var(--muted); max-width: 740px; margin: 0; }
+    .lead strong { color: var(--ink); }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; position: relative; min-width: 0; }
+    @media (max-width: 600px) { .card { padding: 16px; } }
+    .card .title { font-family: var(--display); font-weight: 700; color: var(--ink); font-size: 1.05rem; margin: 0 0 2px; }
+    .card .meta { color: var(--muted); font-size: .8rem; margin: 0 0 12px; }
+    .cap { font-size: .8rem; color: var(--muted); margin: 10px 2px 0; }
+
+    /* ---------- idea ---------- */
+    .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+    @media (max-width: 900px) { .three { grid-template-columns: minmax(0, 1fr); } }
+    .idea { border-radius: var(--radius); padding: 20px 22px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+    .idea .num { font-family: var(--mono); font-size: .72rem; font-weight: 700; letter-spacing: .1em; color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+    .idea .num svg { width: 28px; height: 28px; }
+    .idea h3 { font-size: 1.28rem; }
+    .idea p { margin: 0; font-size: .93rem; }
+    .idea .fig { font-family: var(--display); font-weight: 800; font-size: 1.9rem; letter-spacing: -.03em; margin-top: 14px; line-height: 1; }
+    .idea .fig small { display: block; font-family: var(--sans); font-weight: 500; font-size: .76rem; letter-spacing: 0; color: var(--muted); margin-top: 5px; }
+    .idea.blue { background: linear-gradient(160deg, #fff 0%, var(--blue-tint) 100%); } .idea.blue .fig { color: var(--blue); }
+    .idea.gold { background: linear-gradient(160deg, #fff 0%, var(--gold-tint) 100%); } .idea.gold .fig { color: var(--gold); }
+    .idea.mint { background: linear-gradient(160deg, #fff 0%, var(--mint-tint) 100%); } .idea.mint .fig { color: var(--mint); }
+    details.abstract { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    details.abstract summary { cursor: pointer; list-style: none; padding: 12px 18px; font-weight: 600; font-size: .92rem; color: var(--ink); display: flex; justify-content: space-between; align-items: center; }
+    details.abstract summary::-webkit-details-marker { display: none; }
+    details.abstract summary span { color: var(--muted); transition: transform .2s ease; }
+    details.abstract[open] summary span { transform: rotate(180deg); }
+    details.abstract .body { padding: 0 18px 16px; font-size: .94rem; }
+    details.abstract .body p { margin: 0; }
+
+    /* ---------- explainer (step-driven) ---------- */
+    .ex { margin-top: 26px; }
+    .ex-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ex-tab { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: center; text-align: left; padding: 11px 15px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .7); cursor: pointer; font: inherit; color: var(--muted); transition: border-color .2s ease, box-shadow .2s ease; }
+    .ex-tab .n { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 700 .72rem var(--mono); background: var(--panel); color: var(--muted); transition: background .2s ease, color .2s ease; }
+    .ex-tab b { display: block; font: 700 .95rem/1.25 var(--display); color: inherit; }
+    .ex-tab small { display: block; font-size: .74rem; color: var(--muted); }
+    .ex-tab:hover { color: var(--ink); }
+    .ex-tab[aria-selected="true"] { background: var(--surface); border-color: var(--ink); color: var(--ink); box-shadow: var(--shadow); }
+    .ex-tab[aria-selected="true"] .n { background: var(--ink); color: #fff; }
+    .ex-tab .track { grid-column: 1 / -1; position: relative; display: block; height: 4px; border-radius: 4px; background: var(--panel); margin-top: 10px; overflow: hidden; }
+    .ex-tab .fillbar { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--blue), var(--gold-2)); border-radius: 4px; }
+    .ex-tab .track i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface); z-index: 1; }
+    @media (max-width: 700px) { .ex-tabs { gap: 6px; } }
+    @media (max-width: 700px) { .ex-tab small { display: none; } .ex-tab { padding: 9px 10px; gap: 8px; } .ex-tab b { font-size: .78rem; } .ex-tab .n { width: 24px; height: 24px; } }
+    .ex-frame { display: grid; grid-template-columns: 320px minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-lg); overflow: hidden; }
+    .ex-frame:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    @media (max-width: 900px) { .ex-frame { grid-template-columns: minmax(0, 1fr); } }
+    .ex-side { padding: 26px 26px 20px; border-right: 1px solid var(--line); background: linear-gradient(180deg, var(--paper), var(--surface)); display: flex; flex-direction: column; }
+    @media (max-width: 900px) { .ex-side { border-right: 0; border-top: 1px solid var(--line); order: 2; padding: 18px 18px 16px; } }
+    .ex-count { font: 700 .68rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--gold-deep); }
+    .ex-side h3 { font-size: 1.32rem; line-height: 1.2; margin: 10px 0 10px; letter-spacing: -.02em; }
+    .ex-side p { margin: 0; font-size: .93rem; color: var(--text); line-height: 1.6; min-height: 7.4em; }
+    @media (max-width: 900px) { .ex-side p { min-height: 0; } }
+    .ex-side p b.gk { color: var(--gold-deep); } .ex-side p b.rk { color: var(--rose); }
+    .ex-ctrl { margin-top: auto; padding-top: 18px; display: grid; grid-template-columns: 1fr .62fr 1fr; gap: 8px; }
+    .ex-ctrl .ex-btn { width: auto; padding: 10px 8px; text-align: center; }
+    .ex-dots { display: flex; gap: 6px; flex: 1; }
+    .ex-dots button { width: 8px; height: 8px; border-radius: 99px; border: 0; padding: 0; background: #d6d9e0; cursor: pointer; transition: width .3s ease, background .3s ease; }
+    .ex-dots button { position: relative; overflow: hidden; }
+    .ex-dots button i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--ink); border-radius: 99px; }
+    .ex-dots button.done { background: var(--ink); }
+    .ex-dots button.on { width: 26px; background: #d6d9e0; }
+    .ex-btn.icon { display: grid; place-items: center; }
+    .ex-btn.icon svg { width: 14px; height: 14px; }
+    .ex-btn { font: 600 .84rem var(--sans); border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 12px; cursor: pointer; color: var(--ink); white-space: nowrap; }
+    .ex-btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .ex-btn.primary:hover { background: var(--navy); }
+    .ex-btn:disabled { opacity: .35; cursor: default; }
+    .ex-vis { position: relative; min-height: 420px; padding: 18px 22px; display: flex; align-items: center; justify-content: center; background: radial-gradient(45% 60% at 90% 100%, rgba(242, 193, 78, .09), transparent 70%), radial-gradient(45% 60% at 10% 0%, rgba(157, 187, 230, .14), transparent 70%); }
+    @media (max-width: 900px) { .ex-vis { min-height: 0; padding: 14px 10px; } }
+    .ex-panel { display: none; width: 100%; }
+    .ex-panel.on { display: block; animation: fadeIn .4s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .ex-panel > svg { width: 100%; height: auto; max-height: 420px; display: block; overflow: visible; }
+    .ex-panel[data-panel="2"] > svg { max-height: 330px; }
+    .ex-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: .76rem; color: var(--text); }
+    .ex-key span { display: inline-flex; align-items: center; gap: 7px; }
+    .sw { display: inline-block; flex: none; }
+    .sw.m { width: 20px; height: 13px; border-radius: 4px; border: 1.5px dashed #aeb6c3; background: #f3f4f7; }
+    .sw.d { width: 20px; height: 13px; border-radius: 4px; background: var(--navy); }
+    .sw.h { width: 10px; height: 16px; border-radius: 2px; background: linear-gradient(180deg, #1f4c8a 0 25%, #7fa6dc 25% 50%, #d3e1f4 50% 75%, #4f7fc4 75%); }
+    .sw.gs { width: 22px; height: 13px; border-radius: 99px; border: 1.5px solid var(--gold); background: var(--gold-soft); }
+    .ex-tag { position: absolute; right: 12px; bottom: 10px; font: 500 .64rem var(--mono); color: var(--muted); border: 1px dashed #c9ced8; border-radius: 6px; padding: 1px 6px; }
+    .tr { transition: opacity .55s ease, transform .9s cubic-bezier(.3, .8, .3, 1), fill .45s ease, stroke .45s ease; transform-box: fill-box; transform-origin: center; }
+    .eqline { text-align: center; margin-top: 4px; font-size: 1.35rem; color: var(--ink); }
+    .eqline .t { transition: opacity .5s ease; opacity: .22; }
+    .eqline .t.on { opacity: 1; }
+    .c-prev { color: var(--navy); } .c-mu { color: var(--gold); } .c-til { color: var(--mint); } .c-cur { color: #4f7fc4; } .c-out { color: var(--ink); }
+    svg .ax { stroke: #b9bfca; stroke-width: 1.5; }
+    svg .axt { font: 500 12.5px var(--sans); fill: var(--muted); }
+    svg .cap2 { font: 700 10.5px var(--sans); letter-spacing: .12em; fill: #8a93a3; }
+    svg .tok { font: 500 12px var(--mono); }
+    svg .pill { font: 600 12px var(--mono); }
+    svg .lab { font: 700 13.5px var(--sans); paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+    svg .labm { font: italic 600 18px var(--math); paint-order: stroke; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; }
+
+    /* ---------- method ---------- */
+    .bigfig { margin-top: 26px; padding: 16px; }
+    .bigfig img { width: 100%; height: auto; cursor: zoom-in; }
+    .bigfig .hint { position: absolute; right: 16px; top: -12px; font-size: .72rem; color: var(--muted); background: var(--surface); border: 1px solid var(--line); padding: 3px 10px; border-radius: 999px; }
+
+    /* ---------- results: before / after ---------- */
+    .rtabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 24px; }
+    @media (max-width: 860px) { .rtabs { display: flex; overflow-x: auto; padding-bottom: 4px; } .rtab { flex: 0 0 150px; } }
+    .rtab { text-align: left; font: inherit; cursor: pointer; border: 1px solid var(--line); background: rgba(255, 255, 255, .75); border-radius: 14px; padding: 10px 14px 11px; color: var(--muted); transition: border-color .2s ease, box-shadow .2s ease; }
+    .rtab b { display: block; font: 600 .84rem var(--sans); color: inherit; }
+    .rtab .g1 { display: block; font: 800 1.45rem/1.1 var(--display); letter-spacing: -.02em; color: var(--mint); margin-top: 4px; }
+    .rtab small { display: block; font-size: .7rem; color: var(--muted); }
+    .rtab:hover { color: var(--ink); }
+    .rtab[aria-selected="true"] { background: var(--surface); color: var(--ink); border-color: var(--ink); box-shadow: var(--shadow); }
+    .rcard { margin-top: 12px; padding: 20px 22px 16px; }
+    .rhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+    .rhead .t { font: 700 1.05rem var(--display); color: var(--ink); }
+    .rhead .m { font-size: .8rem; color: var(--muted); }
+    .rleg { display: flex; gap: 16px; font-size: .78rem; color: var(--text); align-items: center; }
+    .rleg span { display: inline-flex; align-items: center; gap: 7px; }
+    .rleg i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .db { display: grid; grid-template-columns: 150px minmax(0, 1fr) 86px; gap: 0 14px; align-items: center; }
+    @media (max-width: 600px) { .db { grid-template-columns: 92px minmax(0, 1fr) 58px; gap: 0 8px; } }
+    .db .nm { font: 600 .88rem var(--sans); color: var(--ink); line-height: 1.2; padding: 9px 0; }
+    .db .nm small { display: block; font: 500 .7rem var(--sans); color: var(--muted); }
+    @media (max-width: 600px) { .db .nm { font-size: .74rem; } }
+    .db .tr { position: relative; height: 38px; }
+    .db.tight .tr { height: 30px; } .db.tight .nm { padding: 4px 0; } .db.tight .gn { font-size: 1rem; }
+    .db .tr .gl { position: absolute; top: 0; bottom: 0; width: 1px; background: #eeece6; }
+    .db .tr .seg { position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: linear-gradient(90deg, rgba(30, 138, 90, .25), var(--mint)); transition: width .9s cubic-bezier(.3, .8, .3, 1), left .9s cubic-bezier(.3, .8, .3, 1); }
+    .db .tr .seg.neg { background: linear-gradient(270deg, rgba(200, 55, 47, .25), var(--rose)); }
+    .db .tr .dot { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; transition: left .9s cubic-bezier(.3, .8, .3, 1); }
+    .db .tr .dot.b { background: #fff; border: 3px solid var(--base); }
+    .db .tr .dot.o { background: var(--gold); border: 3px solid #fff; box-shadow: 0 0 0 1.5px var(--gold), 0 2px 6px rgba(143, 97, 0, .35); z-index: 1; }
+    .db .tr .lab { position: absolute; top: -2px; font: 500 .66rem var(--mono); color: var(--muted); transform: translateX(-50%); white-space: nowrap; transition: left .9s cubic-bezier(.3, .8, .3, 1), opacity .4s ease; }
+    .db .gn { text-align: right; font: 800 1.15rem/1 var(--display); letter-spacing: -.02em; color: var(--mint); white-space: nowrap; }
+    .db .gn.neg { color: var(--rose); }
+    .db .gn small { display: block; font: 500 .66rem var(--sans); letter-spacing: 0; color: var(--muted); margin-top: 3px; }
+    .db .sep { grid-column: 1 / -1; height: 1px; background: var(--line); }
+    .db .tr .gl.zero { width: 1.5px; background: #8d96a6; }
+    .db .tr .gbar2 { position: absolute; top: 50%; height: 18px; margin-top: -9px; border-radius: 4px; background: linear-gradient(90deg, rgba(30, 138, 90, .55), var(--mint)); transition: width .8s cubic-bezier(.3, .8, .3, 1), left .8s cubic-bezier(.3, .8, .3, 1); }
+    .db .tr .gbar2.neg { background: linear-gradient(270deg, rgba(200, 55, 47, .45), var(--rose)); }
+    .db.tight .tr .gbar2 { height: 14px; margin-top: -7px; }
+    .db .axis { position: relative; height: 22px; }
+    .db .axis span { position: absolute; top: 4px; transform: translateX(-50%); font: 500 .68rem var(--sans); color: var(--muted); }
+    .db .ax-l { font-size: .68rem; color: var(--muted); text-align: right; }
+    details.rdet { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+    details.rdet summary { cursor: pointer; font: 600 .82rem var(--sans); color: var(--blue); list-style: none; }
+    details.rdet summary::-webkit-details-marker { display: none; }
+    details.rdet[open] summary { margin-bottom: 10px; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+    .table-wrap + .table-wrap { margin-top: 10px; }
+    table.data { border-collapse: collapse; width: 100%; font-size: .8rem; font-variant-numeric: tabular-nums; background: var(--surface); }
+    table.data th, table.data td { padding: 6px 10px; text-align: center; white-space: nowrap; }
+    table.data thead th { background: var(--panel); color: var(--muted); font-weight: 600; font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+    table.data caption { caption-side: top; text-align: left; font: 700 .78rem var(--sans); color: var(--ink); padding: 8px 10px 6px; }
+    table.data th:first-child, table.data td:first-child { text-align: left; }
+    table.data tbody tr { border-bottom: 1px solid var(--line); }
+    table.data tbody tr:last-child { border-bottom: 0; }
+    table.data tr.ours { background: var(--gold-tint); }
+    table.data td.model { font-weight: 600; color: var(--ink); background: var(--surface); }
+    .delta { display: inline-block; font: 700 .72rem var(--mono); padding: 2px 8px; border-radius: 999px; }
+    .delta.up { color: var(--mint); background: var(--mint-soft); }
+    .delta.down { color: var(--rose); background: var(--rose-soft); }
+    .delta.flat { color: var(--muted); background: var(--panel); }
+
+    /* ---------- analysis ---------- */
+    .sub2 { margin-top: 30px; }
+    .sub2 h3 { font-size: 1.25rem; margin: 0 0 4px; }
+    .sub2 p { margin: 0; color: var(--muted); font-size: .9rem; max-width: 760px; }
+    .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+    @media (max-width: 900px) { .duo { grid-template-columns: minmax(0, 1fr); } }
+    .abl-card { margin-top: 0; }
+    .abl { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px 18px; align-items: center; }
+    @media (max-width: 600px) { .abl { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; } }
+    .abl .th { font: 600 .68rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .abl .nm { font-size: .9rem; color: var(--text); }
+    .abl .nm.fin { color: var(--ink); font-weight: 700; }
+    .abl .nm.fin::after { content: "final"; margin-left: 8px; font: 700 .6rem var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--gold-deep); background: var(--gold-soft); padding: 2px 6px; border-radius: 99px; vertical-align: 2px; }
+    .abar { position: relative; height: 26px; background: var(--panel); border-radius: 7px; }
+    .abar .z { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: #8d96a6; }
+    .abar .b { position: absolute; top: 5px; bottom: 5px; border-radius: 4px; background: #b9c4d6; transition: width .6s cubic-bezier(.3, .8, .3, 1), left .6s cubic-bezier(.3, .8, .3, 1); }
+    .abar .b.fin { background: var(--gold); } .abar .b.neg { background: #e7a6a0; }
+    .abar .v { position: absolute; top: 50%; transform: translateY(-50%); font: 600 .72rem var(--mono); color: var(--ink); white-space: nowrap; }
+    @media (max-width: 600px) { .abar .v { left: auto !important; right: 5px; } .abar .v .sc { display: none; } }
+    .om { display: grid; gap: 12px; }
+    .om .m { font: 600 .82rem var(--sans); color: var(--ink); margin-bottom: 4px; }
+    .om .orow { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 8px; align-items: center; font-size: .76rem; color: var(--text); margin-top: 3px; }
+    .om .tr2 { position: relative; height: 16px; }
+    .om .tr2 i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+    .om .tr2 span { position: absolute; top: 50%; transform: translateY(-50%); font: 600 .7rem var(--mono); color: var(--ink); }
+    .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .stat { background: var(--panel); border-radius: 12px; padding: 10px 12px; }
+    .stat .v { font: 800 1.35rem/1.1 var(--display); color: var(--ink); letter-spacing: -.02em; }
+    .stat .l { font-size: .72rem; color: var(--muted); margin-top: 2px; }
+    .tip { position: absolute; pointer-events: none; z-index: 5; background: rgba(15, 26, 46, .95); color: #fff; padding: 8px 11px; border-radius: 10px; font-size: .77rem; line-height: 1.45; box-shadow: var(--shadow-lg); opacity: 0; transition: opacity .12s ease; }
+
+    /* ---------- examples ---------- */
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 22px 0 12px; }
+    .tab { font: 600 .82rem var(--sans); padding: 7px 13px; border-radius: 999px; cursor: pointer; border: 1px solid var(--line); background: rgba(255, 255, 255, .8); color: var(--muted); }
+    .tab:hover { color: var(--ink); }
+    .tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .viewer { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+    @media (max-width: 900px) { .viewer { grid-template-columns: minmax(0, 1fr); } }
+    .picker { display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+    @media (max-width: 900px) { .picker { flex-direction: row; overflow-x: auto; max-height: none; padding-bottom: 6px; } }
+    .pick { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 9px; align-items: center; text-align: left; padding: 6px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font: inherit; color: inherit; }
+    @media (max-width: 900px) { .pick { flex: 0 0 196px; } }
+    .pick img { width: 42px; height: 42px; object-fit: cover; border-radius: 7px; background: var(--panel); }
+    .pick b { display: block; font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .pick span { font-size: .76rem; color: var(--ink); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .pick[aria-selected="true"] { border-color: var(--ink); box-shadow: var(--shadow); }
+    .view { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lg); padding: 16px; min-width: 0; }
+    .view-top { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 12px; }
+    @media (max-width: 600px) { .view-top { grid-template-columns: 110px minmax(0, 1fr); gap: 12px; } }
+    .view-top img { width: 100%; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+    .view-top .qq { font-family: var(--display); font-weight: 700; font-size: 1.04rem; line-height: 1.35; color: var(--ink); }
+    .view-top .mm { margin-top: 6px; font-size: .78rem; color: var(--muted); }
+    .answers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    @media (max-width: 760px) { .answers { grid-template-columns: minmax(0, 1fr); } }
+    .ans { border-radius: 12px; padding: 10px 12px; font-family: var(--mono); font-size: .72rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: #2a3040; max-height: 300px; overflow-y: auto; }
+    .ans .hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: var(--sans); margin-bottom: 6px; white-space: normal; }
+    .ans .hd b { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; }
+    .ans .verdict { font: 700 .7rem var(--mono); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+    .ans.base { background: #f3f5f9; border: 1px solid #e0e5ee; }
+    .ans.base .hd b { color: #56627a; }
+    .ans.base .verdict { color: var(--rose); background: var(--rose-soft); }
+    .ans.ours { background: var(--gold-tint); border: 1px solid #f1dfa9; }
+    .ans.ours .hd b { color: var(--gold-deep); }
+    .ans.ours .verdict { color: var(--mint); background: var(--mint-soft); }
+    .gen-view { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 22px; align-items: start; }
+    @media (max-width: 860px) { .gen-view { grid-template-columns: minmax(0, 1fr); } }
+    .compare { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 1; background: var(--panel); user-select: none; box-shadow: var(--shadow-lg); }
+    .compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .compare .top { clip-path: inset(0 0 0 var(--x, 50%)); }
+    .compare .handle { position: absolute; top: 0; bottom: 0; left: var(--x, 50%); width: 3px; background: #fff; transform: translateX(-50%); box-shadow: 0 0 0 1px rgba(0, 0, 0, .15); pointer-events: none; }
+    .compare .handle::after { content: "⟷"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 36px; height: 36px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--ink); box-shadow: var(--shadow-lg); }
+    .compare .cl { position: absolute; top: 10px; font: 700 .64rem var(--sans); letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; pointer-events: none; }
+    .compare .cl.l { left: 10px; background: rgba(255, 255, 255, .92); color: #56627a; }
+    .compare .cl.rr { right: 10px; background: var(--gold-2); color: #3d2a00; }
+    .compare input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+    .gen-side .qq { font-family: var(--mono); font-size: .82rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; line-height: 1.5; box-shadow: var(--shadow); }
+    .gen-side .mm { margin: 10px 0 12px; font-size: .8rem; color: var(--muted); }
+    .thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .thumbs button { padding: 0; border: 2px solid transparent; border-radius: 9px; overflow: hidden; cursor: pointer; background: none; aspect-ratio: 1; }
+    .thumbs button img { width: 100%; height: 100%; object-fit: cover; }
+    .thumbs button[aria-selected="true"] { border-color: var(--gold); }
+
+    /* ---------- bibtex / footer ---------- */
+    .bibsec { background: linear-gradient(180deg, rgba(253, 248, 234, 0), rgba(253, 248, 234, .9)); }
+    .bib-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+    .copy { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 108px; font: 700 .82rem var(--sans); color: #3d2a00; background: var(--gold-2); border: 0; border-radius: 11px; padding: 9px 16px; cursor: pointer; box-shadow: var(--shadow); transition: background-color .25s ease, color .25s ease, transform .15s ease; }
+    .copy:active { transform: scale(.95); }
+    .copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .copy .ck { display: none; stroke-width: 2.4; }
+    .copy.done { background: var(--gold-2); color: #3d2a00; }
+    .copy.done .ic { display: none; }
+    .copy.done .ck { display: block; }
+    .copy.done .ck path { stroke-dasharray: 16; stroke-dashoffset: 16; animation: tick .35s ease-out .05s forwards; }
+    @keyframes tick { to { stroke-dashoffset: 0; } }
+    .copy::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+    .copy.done::after { animation: ring .7s ease-out; }
+    @keyframes ring { from { box-shadow: 0 0 0 0 rgba(217, 151, 13, .55); } to { box-shadow: 0 0 0 12px rgba(217, 151, 13, 0); } }
+    .bib.flash { border-color: var(--gold-2); }
+    .bib::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(100deg, transparent 35%, rgba(242, 193, 78, .32) 50%, transparent 65%) 100% 0 / 250% 100% no-repeat; }
+    .bib.flash::after { animation: sweep .75s ease-out; }
+    @keyframes sweep { from { opacity: 1; background-position: 100% 0; } to { opacity: 1; background-position: 0 0; } }
+    .bib { position: relative; transition: border-color .3s ease; margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; overflow-x: auto; box-shadow: var(--shadow); }
+    .bib pre { margin: 0; font: 500 .8rem/1.7 var(--mono); color: var(--ink); }
+    /* acknowledgments */
+    .acksec { padding: 8px 0 40px; background: linear-gradient(180deg, rgba(253, 248, 234, .9), rgba(253, 248, 234, 0)); }
+    .acksec p { max-width: 760px; margin: 0 0 22px; color: var(--text); }
+    .ack-logos { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 38px; }
+    .ack-logos a { display: block; opacity: .92; transition: opacity .2s; }
+    .ack-logos a:hover { opacity: 1; }
+    .ack-logos img { display: block; width: auto; }
+    @media (max-width: 640px) { .ack-logos { gap: 16px 28px; } }
+    footer { padding: 28px 0 46px; color: var(--muted); font-size: .84rem; }
+    footer strong { display: block; color: var(--ink); }
+    .totop { position: fixed; right: 18px; bottom: 18px; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-lg); cursor: pointer; display: grid; place-items: center; opacity: 0; pointer-events: none; transform: translateY(10px); transition: opacity .2s ease, transform .2s ease; z-index: 40; }
+    .totop.show { opacity: 1; transform: none; pointer-events: auto; }
+    .totop svg { width: 18px; height: 18px; stroke: var(--ink); fill: none; stroke-width: 2.2; }
+    .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(15, 26, 46, .82); display: none; align-items: center; justify-content: center; padding: 24px; cursor: zoom-out; }
+    .lightbox.on { display: flex; }
+    .lightbox .lb-inner { max-width: 100%; max-height: 100%; overflow: auto; background: #fff; border-radius: 14px; padding: 12px; }
+    .lightbox img { width: 1500px; max-width: 100%; height: auto; }
+    @media (max-width: 700px) { .lightbox img { max-width: none; } }
+    [data-reveal] { opacity: 0; transform: translateY(16px); transition: opacity .8s ease, transform .8s ease; }
+    [data-reveal].in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) {
+      [data-reveal] { opacity: 1; transform: none; transition: none; }
+      .shot { animation: none; }
+      .hero .sub .method::before { animation: none; transform: scaleX(1) rotate(-.6deg); }
+      *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+    }
+  </style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+
+<nav class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <svg viewBox="0 0 36 24" aria-hidden="true"><defs><linearGradient id="brandB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6f97d2"/><stop offset="1" stop-color="#2b65ac"/></linearGradient><linearGradient id="brandG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7d57a"/><stop offset="1" stop-color="#d9970d"/></linearGradient></defs><circle cx="11" cy="12" r="10" fill="url(#brandB)"/><circle cx="11" cy="12" r="7.60" fill="#fffdf7"/><path d="M11.00 6.53L11.00 4.78M16.47 12.00L18.22 12.00M11.00 17.47L11.00 19.22M5.53 12.00L3.78 12.00" stroke="#0f1a2e" stroke-width="1.20" stroke-linecap="round"/><path d="M11 12L13.44 14.91M11 12L5.87 14.96" stroke="#0f1a2e" stroke-width="1.60" stroke-linecap="round" fill="none"/><circle cx="11" cy="12" r="1.30" fill="#2b65ac"/><circle cx="25" cy="12" r="11.3" fill="#fbfaf6"/><circle cx="25" cy="12" r="10" fill="url(#brandG)"/><circle cx="25" cy="12" r="7.60" fill="#fffdf7"/><path d="M25.00 6.53L25.00 4.78M30.47 12.00L32.22 12.00M25.00 17.47L25.00 19.22M19.53 12.00L17.78 12.00" stroke="#0f1a2e" stroke-width="1.20" stroke-linecap="round"/><path d="M25 12L21.89 9.82M25 12L30.13 9.04" stroke="#0f1a2e" stroke-width="1.60" stroke-linecap="round" fill="none"/><circle cx="25" cy="12" r="1.30" fill="#d9970d"/></svg>
+      Denoising Residuals
+    </a>
+    <div class="nav-links">
+      <a href="#idea">Idea</a>
+      <a href="#explainer">Explainer</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#analysis">Analysis</a>
+      <a href="#examples">Examples</a>
+      <a href="#bibtex">BibTeX</a>
+      <span class="pill soon" title="The code will be released soon">Code · soon</span>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+  <!-- ================= HERO ================= -->
+  <header class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy" id="heroCopy">
+        <h1>
+          <span class="line grad">Remember,</span>
+          <span class="line">but drop</span>
+          <span class="line">the <span class="clocks">clocks</span><span class="nail" id="nail" role="img" aria-label="."></span></span>
+        </h1>
+        <p class="sub">Training-Free <span class="method"><span class="mtxt">Denoising Residuals</span></span> for Multimodal Diffusion Language Models</p>
+        <div class="authors"><div class="arow"><span>Federico Melis<sup>*1</sup></span><span>Thomas Bertolani<sup>*1,2</sup></span><span>Leonardo Zini<sup>1</sup></span><span>Alberto Compagnoni<sup>1,2</sup></span></div><div class="arow"><span>Sara Sarto<sup>1</sup></span><span>Marcella Cornia<sup>1</sup></span><span>Lorenzo Baraldi<sup>1</sup></span></div></div>
+        <div class="affils"><div><span class="af"><sup>1</sup>University of Modena and Reggio Emilia</span><span class="af"><sup>2</sup>University of Pisa</span></div><div class="eq"><sup>*</sup>Equal contribution</div></div>
+        <div class="cta">
+          <span class="btn off" title="The link will be added once the paper is public">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+            Paper · soon
+          </span>
+          <span class="btn off" title="The code will be released soon">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z"/></svg>
+            Code · soon
+          </span>
+          <a class="btn" href="#bibtex">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 8h10M7 12h10M7 16h6"/><rect x="3" y="4" width="18" height="16" rx="2"/></svg>
+            BibTeX
+          </a>
+        </div>
+      </div>
+      <div class="hero-visual" aria-label="Example from the paper: the baseline counts three clocks, Denoising Residuals correctly counts two.">
+        <figure class="shot">
+          <img src="assets/hero/clock_tower.webp" width="512" height="423" alt="A clock tower at night with two illuminated clock faces." />
+          <span class="q">“How many clocks can be seen?”</span>
+        </figure>
+        <div class="reply base">
+          <div class="who"><span>Baseline</span><span class="mark r"></span><span class="grip" aria-hidden="true">⋮⋮</span></div>
+          To determine how many clocks can be seen, […] the dark sky. Therefore, there are <span class="r">three clocks</span> visible in the image.
+        </div>
+        <div class="reply ours">
+          <div class="who"><span>+ Denoising Residuals</span><span class="mark g"></span><span class="grip" aria-hidden="true">⋮⋮</span></div>
+          […] There are two clocks visible on the building, one on each side. Therefore, <span class="g">the answer is two</span>.
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="divider"></div>
+
+  <!-- ================= IDEA ================= -->
+  <section id="idea">
+    <div class="wrap">
+      <div class="kicker">Core idea</div>
+      <h2>Keep <span style="color:var(--blue)">what</span> the model has computed.<br>Drop <span style="color:var(--gold)">when</span> it was computed.</h2>
+      <p class="lead">Multimodal diffusion language models refine a masked answer over many denoising steps, but each step discards the representations it has just computed. Denoising Residuals carries them to the next step — without training and without an extra forward pass.</p>
+      <div class="three">
+        <article class="idea blue" data-reveal>
+          <div class="num"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="9" width="11" height="14" rx="3" fill="#2b65ac"/><rect x="18" y="9" width="11" height="14" rx="3" fill="none" stroke="#2b65ac" stroke-width="2" stroke-dasharray="3 3"/></svg>01 · MEMORY</div>
+          <h3>They forget what they found.</h3>
+          <p>Objects proposed at still-masked positions routinely vanish at the next step.</p>
+          <div class="fig">14–26%<small>of object mentions lost at the following step</small></div>
+        </article>
+        <article class="idea gold" data-reveal>
+          <div class="num"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="16" r="8" fill="none" stroke="#d9970d" stroke-width="2.2"/><path d="M11 11v5l3 2" stroke="#d9970d" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="23" cy="16" r="6" fill="none" stroke="#2b65ac" stroke-width="2.2"/><path d="M23 13v3l2 1" stroke="#2b65ac" stroke-width="2" fill="none" stroke-linecap="round"/></svg>02 · TIME</div>
+          <h3>Activations carry two clocks.</h3>
+          <p>Hidden states encode denoising progress, differently for masked and decoded tokens.</p>
+          <div class="fig">2 clocks<small>one per token state</small></div>
+        </article>
+        <article class="idea mint" data-reveal>
+          <div class="num"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 16h9" stroke="#1e8a5a" stroke-width="2.4" stroke-linecap="round"/><path d="M18 16h9M22.5 11.5v9" stroke="#1e8a5a" stroke-width="2.4" stroke-linecap="round"/></svg>03 · FIX</div>
+          <h3>Reuse the past, minus its clock.</h3>
+          <p>Carry each attention output forward after subtracting its state clock.</p>
+          <div class="fig">+7.2 pts<small>average reasoning accuracy (LaViDa-Reason)</small></div>
+        </article>
+      </div>
+      <details class="abstract">
+        <summary>Read the abstract <span>▾</span></summary>
+        <div class="body"><p>Diffusion language models are emerging as a compelling alternative to autoregressive models, and their multimodal variants now address visual understanding and image generation. At inference time, however, each denoising step works in isolation, discarding the continuous representations it has just computed. Existing remedies either learn a channel across steps on text-only models, or intervene within the current step without reusing past computation. In this work, we propose <strong>Denoising Residuals</strong>, a training-free mechanism built on a simple principle: keep what the model has computed, drop when it was computed. Denoising Residuals carries each attention output to the next denoising step after subtracting the denoising progress it encodes. We show that this temporal signal differs between masked and decoded tokens, and estimate it with one clock per token state, leaving weights and architecture untouched. On five multimodal diffusion models, Denoising Residuals improves mathematical and scientific reasoning by up to 7.2 points on average and instruction following for every model, consistently improves reasoning when decoding multiple tokens per step, and can also be applied to image generation.</p></div>
+      </details>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ================= EXPLAINER ================= -->
+  <section id="explainer">
+    <div class="wrap">
+      <div class="kicker">Explainer</div>
+      <h2>One question, three ideas.</h2>
+      <p class="lead">Why diffusion language models forget between steps, what their activations encode about time, and how Denoising Residuals uses both. Step through at your own pace.</p>
+
+      <div class="ex" id="ex">
+        <div class="ex-tabs" role="tablist">
+          <button class="ex-tab" type="button" role="tab" data-c="0"><span class="n">01</span><span><b>The sampling wall</b><small>why each step forgets</small></span><span class="track"><span class="fillbar"></span></span></button>
+          <button class="ex-tab" type="button" role="tab" data-c="1"><span class="n">02</span><span><b>Two clocks</b><small>what activations know about time</small></span><span class="track"><span class="fillbar"></span></span></button>
+          <button class="ex-tab" type="button" role="tab" data-c="2"><span class="n">03</span><span><b>Denoising residual</b><small>keep the what, drop the when</small></span><span class="track"><span class="fillbar"></span></span></button>
+        </div>
+        <div class="ex-frame" tabindex="0" aria-label="Explainer. Use the left and right arrow keys to step through.">
+          <div class="ex-side">
+            <div class="ex-count" id="exCount"></div>
+            <h3 id="exTitle"></h3>
+            <p id="exBody"></p>
+            <div class="ex-ctrl">
+              <button class="ex-btn" type="button" id="exPrev" aria-label="Previous step">← Prev</button>
+              <button class="ex-btn icon" type="button" id="exPlay" aria-label="Pause"></button>
+              <button class="ex-btn primary" type="button" id="exNext">Next →</button>
+            </div>
+          </div>
+          <div class="ex-vis">
+            <div class="ex-panel" data-panel="0"><svg id="wallSvg" viewBox="0 0 720 360" role="img" aria-label="Schematic of two denoising steps separated by the sampling wall: tokens cross it, hidden states do not."></svg></div>
+            <div class="ex-panel" data-panel="1"><svg id="clockSvg" viewBox="0 0 720 380" role="img" aria-label="Schematic 3D view of token activations projected on their first three principal components: masked and decoded tokens follow different paths, a single global clock runs between them, and two state clocks follow each path."></svg></div>
+            <div class="ex-panel" data-panel="2">
+              <svg id="vecSvg" viewBox="0 0 640 300" role="img" aria-label="Schematic vector diagram: the previous attention output minus its state clock, scaled by beta, is added to the current attention output."></svg>
+              <div class="eqline mth" id="eqline"><span class="t c-out" data-p="4"><b>â</b><sup>(t)</sup></span><span class="t" data-p="4"> = </span><span class="t c-cur" data-p="4"><b>a</b><sup>(t)</sup></span><span class="t" data-p="4"> + </span><span class="t c-til" data-p="3">β</span><span class="t" data-p="1"> (</span><span class="t c-prev" data-p="1"><b>a</b><sup>(t−1)</sup></span><span class="t" data-p="2"> − </span><span class="t c-mu" data-p="2"><b>μ</b><sub>s</sub></span><span class="t" data-p="1">)</span></div>
+            </div>
+            <span class="ex-tag">schematic</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ================= METHOD + EVIDENCE ================= -->
+  <section id="method">
+    <div class="wrap">
+      <div class="kicker">Method</div>
+      <h2>Carry activations forward, drop the clocks.</h2>
+      <p class="lead">Before generation, we average the attention outputs of a small calibration set to build a clock for each token state (masked or decoded). During generation, at every step and layer, we take the attention output from the previous step, subtract the clock for its state and timestep, and add the remainder to the current attention output, scaled by β = 0.3. The weights stay unchanged and no extra forward pass is needed.</p>
+
+      <div class="card bigfig" data-reveal>
+        <span class="hint">click to enlarge</span>
+        <img class="zoom" src="assets/figures/method.webp" width="2600" height="953" loading="lazy" alt="Method figure: clock trajectories for masked, decoded and global clocks (left); state-clock correction of the previous attention output and its addition to the current one, scaled by beta (right)." />
+      </div>
+
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ================= RESULTS ================= -->
+  <section id="results">
+    <div class="wrap">
+      <div class="kicker">Results</div>
+      <h2>Same weights, better answers.</h2>
+      <p class="lead">Each bar is the accuracy gained by one model when Denoising Residuals is added, with the same weights and prompts. Pick a task; the per-benchmark scores are just below.</p>
+      <div class="rtabs" role="tablist" id="rTabs"></div>
+      <div class="card rcard">
+        <div class="rhead">
+          <div><div class="t" id="rTitle"></div><div class="m" id="rSub"></div></div>
+          <div class="rleg"><span><i style="background:var(--mint);border-radius:3px;width:18px;height:10px"></i>Gain over the same model without Denoising Residuals · small print: before → after</span></div>
+        </div>
+        <div class="db" id="dumb"></div>
+        <details class="rdet" id="rDet"><summary>Per-benchmark scores ▾</summary><div id="rTables"></div><p class="cap" id="rCap"></p></details>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ================= ANALYSIS ================= -->
+  <section id="analysis">
+    <div class="wrap">
+      <div class="kicker">Analysis</div>
+      <h2>Every piece counts.</h2>
+
+      <p class="lead">Ablations: gain in average reasoning accuracy over the baseline when one design choice changes. The final configuration is in gold.</p>
+      <div class="tabs" role="tablist" id="ablTabs">
+        <button class="tab" role="tab" data-k="corr" aria-selected="true">Clock correction</button>
+        <button class="tab" role="tab" data-k="beta" aria-selected="false">Strength β</button>
+        <button class="tab" role="tab" data-k="site" aria-selected="false">Where to add it</button>
+        <button class="tab" role="tab" data-k="tokens" aria-selected="false">Which tokens</button>
+      </div>
+      <div class="card abl-card"><div class="abl" id="abl"></div><p class="cap" id="ablCap"></p></div>
+
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ================= EXAMPLES ================= -->
+  <section id="examples">
+    <div class="wrap">
+      <div class="kicker">Qualitative results</div>
+      <h2>Side by side with the baseline.</h2>
+      <p class="lead">Errors in <span class="r">red</span>, correct reasoning in <span class="g">green</span>.</p>
+      <div class="tabs" role="tablist" id="qTabs">
+        <button class="tab" role="tab" data-k="reasoning" aria-selected="true">Math &amp; science reasoning</button>
+        <button class="tab" role="tab" data-k="vqa" aria-selected="false">Visual question answering</button>
+        <button class="tab" role="tab" data-k="gen" aria-selected="false">Image generation</button>
+      </div>
+      <div id="qView"></div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ================= CITATION ================= -->
+  <section id="bibtex" class="bibsec">
+    <div class="wrap">
+      <div class="kicker">Citation</div>
+      <div class="bib-head"><h2 style="margin:0">BibTeX</h2><button class="copy" id="copyBib" type="button" aria-live="polite"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3"/></svg><svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6l3 3 6.6-7"/></svg><span class="lbl">Copy</span></button></div>
+      <div class="bib"><pre id="bibText">@article{melis2026remember,
+  title   = {{Remember, but Drop the Clocks: Training-Free Denoising Residuals
+             for Multimodal Diffusion Language Models}},
+  author  = {Melis, Federico and Bertolani, Thomas and Zini, Leonardo and Compagnoni, Alberto
+             and Sarto, Sara and Cornia, Marcella and Baraldi, Lorenzo},
+  journal = {arXiv preprint},
+  year    = {2026}
+}</pre></div>
+    </div>
+  </section>
+  <section id="acknowledgments" class="acksec">
+    <div class="wrap">
+      <div class="kicker">Acknowledgments</div>
+      <p>This work has been supported by EU Horizon project ELLIOT (No. 101214398) and by the EuroHPC JU project IT4LIA (No. 101234224). We also acknowledge CINECA for the availability of high-performance computing resources under the ISCRA initiative.</p>
+      <div class="ack-logos">
+        <a href="https://cordis.europa.eu/project/id/101214398" target="_blank" rel="noopener" title="Funded by the European Union"><img src="assets/logos/eu-funded.svg" alt="Funded by the European Union" style="height:40px" /></a>
+        <a href="https://elliot-ai.eu/" target="_blank" rel="noopener" title="ELLIOT"><img src="assets/logos/elliot.svg" alt="ELLIOT: multimodal AI made in Europe" style="height:46px" /></a>
+        <a href="https://eurohpc-ju.europa.eu/" target="_blank" rel="noopener" title="EuroHPC Joint Undertaking"><img src="assets/logos/eurohpc.svg" alt="EuroHPC Joint Undertaking" style="height:40px" /></a>
+        <a href="https://it4lia-aifactory.eu/" target="_blank" rel="noopener" title="IT4LIA AI Factory"><img src="assets/logos/it4lia.svg" alt="IT4LIA AI Factory" style="height:46px" /></a>
+        <a href="https://www.cineca.it/" target="_blank" rel="noopener" title="CINECA"><img src="assets/logos/cineca.svg" alt="CINECA" style="height:26px" /></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <strong>Denoising Residuals</strong>
+    <a href="https://aimagelab.ing.unimore.it/" target="_blank" rel="noopener">AImageLab</a> · University of Modena and Reggio Emilia · University of Pisa
+  </div>
+</footer>
+
+<button class="totop" id="totop" type="button" aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M6.5 14.5 12 9l5.5 5.5"/></svg></button>
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Enlarged figure"><div class="lb-inner"><img alt="" /></div></div>
+
+<script>
+/* ========================= helpers ========================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
+const C = { base: '#8f9bb0', blue: '#2b65ac', gold: '#d9970d', gold2: '#f2c14e', goldDeep: '#8f6100', navy: '#183a72', ink: '#0f1a2e', mint: '#1e8a5a', rose: '#c8372f' };
+function tooltip(host) {
+  const t = el('div', 'tip'); host.appendChild(t);
+  return {
+    show(html, x, y) {
+      t.innerHTML = html; t.style.opacity = 1;
+      const hw = host.clientWidth, tw = t.offsetWidth, th = t.offsetHeight;
+      let left = x + 14; if (left + tw > hw) left = x - tw - 14; if (left < 0) left = 4;
+      let top = y - th - 10; if (top < -10) top = y + 14;
+      t.style.left = left + 'px'; t.style.top = top + 'px';
+    },
+    hide() { t.style.opacity = 0; }
+  };
+}
+
+/* reveal, progress, clouds, back-to-top, active nav */
+(() => {
+  const items = $$('[data-reveal]');
+  if (!('IntersectionObserver' in window)) items.forEach(i => i.classList.add('in'));
+  else { const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .08 }); items.forEach(i => io.observe(i)); }
+  /* dividers: masked tokens that unmask a few at a time, like a denoising run; the gold one is the carried-over residual */
+  const PAL = ['#183a72', '#2b65ac', '#9dbbe6', '#2b65ac', '#5b8fd0', '#183a72', '#9dbbe6'];
+  $$('.divider').forEach((d, n) => {
+    const N = 11, cells = [];
+    for (let i = 0; i < N; i++) { const c = document.createElement('i'); c.style.setProperty('--c', PAL[(i * 3 + n * 2) % PAL.length]); d.appendChild(c); cells.push(c); }
+    const g = cells[[3, 7, 5, 2, 8, 6][n % 6]]; g.classList.add('g'); g.style.setProperty('--c', '#e8b028');
+    const order = cells.map(c => [c === g ? -1 : Math.random(), c]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    const decode = () => order.forEach((c, i) => setTimeout(() => c.classList.add('on'), reduced ? 0 : 120 + Math.floor(i / 2) * 140));
+    if (reduced || !('IntersectionObserver' in window)) return decode();
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { decode(); io.disconnect(); } }, { threshold: 1, rootMargin: '0px 0px -12% 0px' });
+    io.observe(d);
+  });
+  const prog = $('#progress'), top = $('#totop'); let raf = 0;
+  const update = () => {
+    raf = 0; const y = scrollY, h = document.documentElement.scrollHeight - innerHeight;
+    prog.style.transform = `scaleX(${h > 0 ? y / h : 0})`; top.classList.toggle('show', y > 900);
+    if (!reduced) { const s = document.body.style; s.setProperty('--cx', (Math.sin(y * .0008) * 60).toFixed(1) + 'px'); s.setProperty('--cy', (Math.cos(y * .0006) * 80).toFixed(1) + 'px'); s.setProperty('--cx2', (Math.cos(y * .0007) * 70).toFixed(1) + 'px'); s.setProperty('--cy2', (-Math.sin(y * .0005) * 60).toFixed(1) + 'px'); }
+  };
+  addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true }); update();
+  top.addEventListener('click', () => scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }));
+  const links = $$('.nav-links a[href^="#"]'), secs = links.map(a => $(a.getAttribute('href'))).filter(Boolean);
+  if ('IntersectionObserver' in window) { const so = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' }); secs.forEach(s => so.observe(s)); }
+})();
+/* lightbox */
+(() => {
+  const lb = $('#lightbox'), img = $('img', lb);
+  document.addEventListener('click', e => { const z = e.target.closest('img.zoom'); if (z) { img.src = z.src; img.alt = z.alt; lb.classList.add('on'); return; } if (e.target.closest('#lightbox')) lb.classList.remove('on'); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
+})();
+
+/* ========================= hero: two clocks on one rope, caught by the nail ========================= */
+(() => {
+  const copy = $('#heroCopy'), nailEl = $('#nail'), h1 = $('.hero h1'), hero = $('.hero');
+  const cv = document.createElement('canvas');
+  if (!cv.getContext) return;
+  cv.className = 'rope-cv'; cv.setAttribute('aria-hidden', 'true'); copy.appendChild(cv);
+  const ctx = cv.getContext('2d');
+  const STEP = 1 / 60, SUB = 16, ITER = 12;
+  let ext = { l: 0, r: 0, t: 0, b: 0 }, W = 0, H = 0, dpr = 1, em = 100;
+  let R = 20, gap = 7, ropeW = 2, shank = 4, nail = { x: 0, y: 0, r: 8 }, depth = 0;
+  let P = [], CONS = [], K = [], N = 0, pin = -1, segLen = 4, slide = 0;
+  let grabbed = null, grabT = null, asleep = false, calm = 0, gone = 0, raf = 0, visible = true, last = 0, ema = STEP, lastDraw = 0, ready = false, BEND = [];
+
+  const sep = hero.nextElementSibling && hero.nextElementSibling.classList.contains('divider') ? hero.nextElementSibling : null;
+  const sepY = () => { if (!sep) return hero.getBoundingClientRect().bottom + 30; const r = sep.getBoundingClientRect(); return r.top + r.height / 2; };
+  function measure() {
+    const cr = copy.getBoundingClientRect(), nr = nailEl.getBoundingClientRect();
+    em = parseFloat(getComputedStyle(h1).fontSize);
+    ext = { l: Math.max(0, cr.left), r: Math.max(0, document.documentElement.clientWidth - cr.right), t: cr.top + scrollY, b: Math.max(30, sepY() - cr.bottom) }; /* the canvas ends on the separator line, so falling clocks vanish exactly there */
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = cr.width + ext.l + ext.r; H = cr.height + ext.t + ext.b;
+    Object.assign(cv.style, { left: -ext.l + 'px', top: -ext.t + 'px', width: W + 'px', height: H + 'px' });
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    nail = { x: nr.left + nr.width / 2 - cr.left + ext.l, y: nr.top + nr.height / 2 - cr.top + ext.t, r: nr.width / 2 };
+  }
+  const part = (x, y, w) => ({ x, y, px: x, py: y, w, w0: w });
+  function build(drop) {
+    measure();
+    R = Math.max(12, .25 * em); gap = Math.max(4, .07 * em); ropeW = Math.max(2, .032 * em); shank = Math.max(1.6, nail.r * .42);
+    const half = .42 * em, L = 2 * half + Math.PI * shank;
+    depth = half + gap + 2 * R + 6;
+    const segL = Math.max(3, Math.min(5.5, shank * 1.5));
+    N = Math.max(14, Math.ceil(L / segL) + 1);
+    const len = L / (N - 1), clockW = 1 / (N * 1.1); segLen = len;
+    P = []; CONS = []; K = [];
+    /* the rope keeps its shape in free fall: an inverted V whose apex catches on the nail */
+    const off = (drop ? .03 : .01) * em, apex = drop ? -40 : nail.y - shank - ropeW, sa = Math.min(.97, Math.max(.4, (R + nail.r + 12) / (L / 2))), ca = Math.sqrt(1 - sa * sa), mid = (N - 1) / 2;
+    for (let i = 0; i < N; i++) { const d = (i - mid) * len; P.push(part(nail.x + off + d * sa, apex + Math.abs(d) * ca, 1)); }
+    for (let i = 0; i < N - 1; i++) CONS.push([i, i + 1, len]);
+    BEND = []; for (let i = 0; i < N - 2; i++) BEND.push([i, i + 2, 2 * len]); /* a sturdy cord resists bending */
+    [[0, 'gold'], [N - 1, 'blue']].forEach(([a, col], k) => {
+      const c = P.length; P.push(part(P[a].x, P[a].y + gap + R, clockW));
+      CONS.push([a, c, gap + R]);
+      K.push({ a, c, col });
+    });
+    asleep = false; calm = 0; gone = 0; pin = -1; slide = 0;
+    if (!drop) { for (let f = 0; f < 900; f++) step(STEP); }
+    nailEl.style.visibility = 'hidden'; ready = true;
+  }
+
+  function solve(c) {
+    const a = P[c[0]], b = P[c[1]], w = a.w + b.w; if (!w) return;
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6, k = (d - c[2]) / (d * w);
+    a.x += dx * k * a.w; a.y += dy * k * a.w; b.x -= dx * k * b.w; b.y -= dy * k * b.w;
+  }
+  /* The rope hangs over the nail shank. Each particle may be at most its length of rope away from the nail,
+     measured along the rope's real path: around the shank, then straight (the geodesic). This makes the rope
+     inextensible. `slide` lets rope run over the nail continuously when the hand pulls one side. */
+  const TAU = Math.PI * 2, rcG = () => shank + ropeW / 2;
+  const reach = i => Math.abs(i - pin) * segLen;
+  const clockReach = k => reach(k.a) + gap + R;
+  const sideOf = i => i < pin ? -1 : 1;
+  function geo(x, y, side) {
+    const r = rcG(), dx = x - nail.x, dy = y - nail.y, d = Math.max(Math.hypot(dx, dy), r + 1e-3);
+    const phi = Math.atan2(dy, dx), beta = Math.acos(r / d), th = Math.atan2(P[pin].y - nail.y, P[pin].x - nail.x);
+    const al = side < 0 ? phi + beta : phi - beta; /* the left side wraps anticlockwise on screen, the right side clockwise */
+    let arc = side < 0 ? th - al : al - th; arc = ((arc % TAU) + TAU) % TAU; if (arc > 1.75 * Math.PI) arc = 0;
+    return { L: r * arc + Math.sqrt(d * d - r * r), arc, tx: nail.x + r * Math.cos(al), ty: nail.y + r * Math.sin(al) };
+  }
+  function clampGeo(q, max, side) { /* returns the closest point to q that the rope can reach */
+    const g = geo(q.x, q.y, side); if (g.L <= max) return null;
+    const st = Math.max(0, max - rcG() * g.arc), vx = q.x - g.tx, vy = q.y - g.ty, vl = Math.hypot(vx, vy) || 1;
+    return { x: g.tx + vx / vl * st, y: g.ty + vy / vl * st, over: g.L - max };
+  }
+  function tether() {
+    if (pin < 0) return;
+    const o = P[pin];
+    const straight = (p, max) => { if (!p.w) return; const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy); if (d > max) { p.x = o.x + dx / d * max; p.y = o.y + dy / d * max; } };
+    for (let i = 0; i < N; i++) if (i !== pin) straight(P[i], reach(i)); /* rope points: never further than their rope length */
+    K.forEach(k => { /* clocks: their rope also has to go around the shank, as long as they hang on their own side */
+      const p = P[k.c]; if (!p.w) return;
+      const g = geo(p.x, p.y, sideOf(k.a)), max = clockReach(k);
+      if (g.arc < .8 * Math.PI) { const c = clampGeo(p, max, sideOf(k.a)); if (c) { p.x = c.x; p.y = c.y; } } else straight(p, max);
+    });
+  }
+  /* The rope point resting on the nail holds by static friction (capstan). It sits on the shank at an angle set by `slide`
+     (rope length moved to the left side). Pulling a clock by hand is stronger than friction: the rope slides around the shank,
+     dragging its neighbours along, and the next rope point takes over the contact once it reaches the top. */
+  const pinAngle = () => -Math.PI / 2 - slide / rcG();
+  function placePin() { const q = P[pin], a = pinAngle(); q.x = q.px = nail.x + rcG() * Math.cos(a); q.y = q.py = nail.y + rcG() * Math.sin(a); }
+  function catchPin(i) { pin = i; const q = P[i]; q.w = 0; slide = -(Math.atan2(q.y - nail.y, q.x - nail.x) + Math.PI / 2) * rcG(); placePin(); }
+  function pullRope(over, side, h) {
+    if (over <= .5) return;
+    const ds = Math.min(over, 360 * h), minOther = nail.r + gap + 2 * segLen;
+    const otherLen = side < 0 ? (N - 1 - pin) * segLen + slide : pin * segLen - slide;
+    if (otherLen - ds < minOther) return;
+    slide += side < 0 ? ds : -ds;
+    if (slide > segLen / 2 && pin < N - 2) { P[pin].w = 1; pin++; P[pin].w = 0; slide -= segLen; }
+    else if (slide < -segLen / 2 && pin > 1) { P[pin].w = 1; pin--; P[pin].w = 0; slide += segLen; }
+    placePin();
+  }
+  function keepOffNail() { /* the clocks are solid: they hit the nail and never overlap it, even when held by the hand */
+    for (const k of K) {
+      const p = P[k.c], dx = p.x - nail.x, dy = p.y - nail.y, d = Math.hypot(dx, dy) || 1e-6, m = R + nail.r + .5;
+      if (d < m) { p.x = nail.x + dx / d * m; p.y = nail.y + dy / d * m; }
+    }
+  }
+  function collide() {
+    const rc = shank + ropeW / 2, mus = 2.2, muk = 1.4;
+    for (let i = 0; i < N; i++) { /* rope on the nail shank, with Coulomb friction */
+      const p = P[i], dx = p.x - nail.x, dy = p.y - nail.y, d = Math.hypot(dx, dy);
+      if (d >= rc || d < 1e-6 || !p.w) continue;
+      const nx = dx / d, ny = dy / d, pen = rc - d;
+      p.x += nx * pen; p.y += ny * pen;
+      const mx = p.x - p.px, my = p.y - p.py, mn = mx * nx + my * ny, tx = mx - mn * nx, ty = my - mn * ny, tl = Math.hypot(tx, ty);
+      if (tl < mus * pen) { p.x -= tx; p.y -= ty; } else { const f = Math.min(1, muk * pen / tl); p.x -= tx * f; p.y -= ty * f; }
+      /* a rope on a thin nail holds by friction (capstan): the first point that lands on top sticks */
+      if (pin === -1 && ny < -.5) catchPin(i);
+    }
+    for (let i = 0; i < N - 1; i++) { /* segments cannot pass through the shank */
+      const a = P[i], b = P[i + 1], abx = b.x - a.x, aby = b.y - a.y, l2 = abx * abx + aby * aby || 1e-6;
+      const t = Math.max(0, Math.min(1, ((nail.x - a.x) * abx + (nail.y - a.y) * aby) / l2));
+      if (t <= 0 || t >= 1) continue;
+      const qx = a.x + abx * t, qy = a.y + aby * t, dx = qx - nail.x, dy = qy - nail.y, d = Math.hypot(dx, dy);
+      if (d >= rc || d < 1e-6) continue;
+      const nx = dx / d, ny = dy / d, pen = rc - d, s = (1 - t) * (1 - t) * a.w + t * t * b.w; if (!s) continue;
+      const lam = pen / s;
+      a.x += nx * lam * (1 - t) * a.w; a.y += ny * lam * (1 - t) * a.w; b.x += nx * lam * t * b.w; b.y += ny * lam * t * b.w;
+    }
+    keepOffNail();
+    const A = P[K[0].c], B = P[K[1].c], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy), m = 2 * R; /* or each other */
+    const wa = A.w || A.w0, wb = B.w || B.w0; /* a clock held by the hand still pushes like a body, not a wall */
+    if (d < m && d > 1e-6) { const k = (m - d) / (d * (wa + wb)); A.x -= dx * k * wa; A.y -= dy * k * wa; B.x += dx * k * wb; B.y += dy * k * wb; }
+  }
+  /* collisions: positions are fixed by collide(); velocities get a proper bounce here (restitution e), from the speed before the impact */
+  const E = .55, VMIN = .06;
+  function bounce(pre) {
+    const A = P[K[0].c], B = P[K[1].c];
+    const vel = p => [p.x - p.px, p.y - p.py];
+    { /* clock against clock */
+      const wa = A.w || A.w0, wb = B.w || B.w0, dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy), w = wa + wb;
+      if (d < 2 * R + .5 && d > 1e-6) {
+        const nx = dx / d, ny = dy / d, vpre = (pre[1][0] - pre[0][0]) * nx + (pre[1][1] - pre[0][1]) * ny;
+        const [ax, ay] = vel(A), [bx, by] = vel(B), vnow = (bx - ax) * nx + (by - ay) * ny;
+        if (vpre < -VMIN) {
+          const dv = -E * vpre - vnow;
+          A.px += nx * dv * wa / w; A.py += ny * dv * wa / w; B.px -= nx * dv * wb / w; B.py -= ny * dv * wb / w;
+        }
+      }
+    }
+    K.forEach((k, j) => { /* clock against the nail head */
+      const p = P[k.c]; if (!p.w) return;
+      const dx = p.x - nail.x, dy = p.y - nail.y, d = Math.hypot(dx, dy);
+      if (d < R + nail.r + 1 && d > 1e-6) {
+        const nx = dx / d, ny = dy / d, vpre = pre[j][0] * nx + pre[j][1] * ny, [vx, vy] = vel(p), vnow = vx * nx + vy * ny;
+        if (vpre < -VMIN) { const dv = -E * vpre - vnow; p.px -= nx * dv; p.py -= ny * dv; }
+      }
+    });
+  }
+  function bend() {
+    /* a cord cannot fold on itself (hard limit, still loose enough to wrap the shank), and away from the nail it stays fairly straight */
+    const rc2 = (shank + ropeW) * 3, dmin = 1.35 * segLen;
+    for (const c of BEND) {
+      const a = P[c[0]], b = P[c[1]], w = a.w + b.w; if (!w) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6; if (d >= c[2]) continue;
+      const m = P[c[0] + 1], nearNail = Math.hypot(m.x - nail.x, m.y - nail.y) < rc2;
+      const target = nearNail ? dmin : c[2], stiff = nearNail ? 1 : .3; if (d >= target) continue;
+      const k = stiff * (d - (nearNail ? target : d < dmin ? dmin : c[2])) / (d * w);
+      a.x += dx * k * a.w; a.y += dy * k * a.w; b.x -= dx * k * b.w; b.y -= dy * k * b.w;
+    }
+  }
+  function step(dt) {
+    const h = dt / SUB, g = 32 * em * h * h, damp = .9992;
+    for (let s = 0; s < SUB; s++) {
+      for (const p of P) {
+        if (!p.w) continue;
+        const vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + g;
+      }
+      if (grabbed && pin >= 0 && P[grabbed.c].y < nail.y - depth * .5) { P[pin].w = 1; pin = -2; slide = 0; } /* lifted off the nail */
+      if (grabbed) { /* the hand pulls the clock; the rope slides over the nail or holds it at full length */
+        const p = P[grabbed.c], side = sideOf(grabbed.a); let tx = grabT.x, ty = grabT.y;
+        if (pin >= 0) {
+          let c = clampGeo({ x: tx, y: ty }, clockReach(grabbed) - .5, side);
+          if (c) { pullRope(c.over, side, h); c = clampGeo({ x: tx, y: ty }, clockReach(grabbed) - .5, side); if (c) { tx = c.x; ty = c.y; } }
+        }
+        p.px = p.x; p.py = p.y; p.x += (tx - p.x) * .08; p.y += (ty - p.y) * .08;
+        keepOffNail();
+      }
+      const pre = K.map(k => [P[k.c].x - P[k.c].px, P[k.c].y - P[k.c].py]);
+      for (let it = 0; it < ITER; it++) {
+        if (it % 2) for (let i = CONS.length - 1; i >= 0; i--) solve(CONS[i]); else for (const c of CONS) solve(c);
+        bend();
+        collide();
+        tether();
+        keepOffNail();
+      }
+      bounce(pre);
+    }
+    let mv = 0; for (const p of P) mv = Math.max(mv, Math.abs(p.x - p.px) + Math.abs(p.y - p.py));
+    calm = mv * SUB < .04 && !grabbed ? calm + 1 : 0;
+    if (calm > 120) asleep = true;
+    if (K.every(k => P[k.c].y > H + 3 * R)) gone++; else gone = 0;
+  }
+
+  /* the gold clock keeps Italian time (Europe/Rome); the blue one the viewer's own time, or Italian time plus a fixed offset when the two agree */
+  const ROME = (() => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }); } catch (e) { return null; } })();
+  function clockTime(gold) {
+    const now = new Date(), local = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    let rome = local;
+    if (ROME) { const p = {}; ROME.formatToParts(now).forEach(x => { p[x.type] = +x.value; }); rome = (p.hour % 24) * 3600 + p.minute * 60 + p.second; }
+    if (gold) return rome;
+    return local === rome ? rome + 4.37 * 3600 : local;
+  }
+  function clock(k) {
+    const c = P[k.c], a = P[k.a], ang = Math.atan2(a.x - c.x, -(a.y - c.y));
+    const gold = k.col === 'gold';
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(ang);
+    ctx.lineWidth = Math.max(1.2, R * .09); ctx.strokeStyle = gold ? '#8f6100' : '#183a72';
+    ctx.beginPath(); ctx.arc(0, -R - gap * .45, gap * .5, 0, Math.PI * 2); ctx.stroke(); /* hanging loop */
+    ctx.fillStyle = gold ? '#b57d06' : '#1f4c8a'; ctx.fillRect(-R * .16, -R - gap * .12, R * .32, gap * .3 + R * .12); /* crown */
+    ctx.shadowColor = 'rgba(15, 26, 46, .28)'; ctx.shadowBlur = R * .6; ctx.shadowOffsetY = R * .18;
+    const rim = ctx.createLinearGradient(-R, -R, R, R);
+    if (gold) { rim.addColorStop(0, '#f7d57a'); rim.addColorStop(1, '#d9970d'); } else { rim.addColorStop(0, '#6f97d2'); rim.addColorStop(1, '#2b65ac'); }
+    ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = '#fffdf7'; ctx.beginPath(); ctx.arc(0, 0, R * .78, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#0f1a2e'; ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6, big = i % 3 === 0; ctx.lineWidth = big ? Math.max(1.2, R * .07) : Math.max(.8, R * .035); ctx.beginPath(); ctx.moveTo(Math.sin(q) * R * (big ? .52 : .6), -Math.cos(q) * R * (big ? .52 : .6)); ctx.lineTo(Math.sin(q) * R * .69, -Math.cos(q) * R * .69); ctx.stroke(); }
+    const sec = clockTime(gold);
+    const hand = (q, len, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(-Math.sin(q) * R * .12, Math.cos(q) * R * .12); ctx.lineTo(Math.sin(q) * len, -Math.cos(q) * len); ctx.stroke(); };
+    hand((sec / 43200) * 2 * Math.PI, R * .38, Math.max(1.6, R * .1), '#0f1a2e');
+    hand(((sec % 3600) / 3600) * 2 * Math.PI, R * .58, Math.max(1.2, R * .065), '#0f1a2e');
+    hand(((sec % 60) / 60) * 2 * Math.PI, R * .62, Math.max(.8, R * .03), gold ? '#c8372f' : '#d9970d');
+    ctx.fillStyle = gold ? '#d9970d' : '#2b65ac'; ctx.beginPath(); ctx.arc(0, 0, Math.max(1.6, R * .08), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    /* rope */
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(P[0].x, P[0].y);
+    for (let i = 1; i < N - 1; i++) ctx.quadraticCurveTo(P[i].x, P[i].y, (P[i].x + P[i + 1].x) / 2, (P[i].y + P[i + 1].y) / 2);
+    ctx.lineTo(P[N - 1].x, P[N - 1].y);
+    ctx.strokeStyle = '#4a3a24'; ctx.lineWidth = ropeW; ctx.stroke();
+    ctx.strokeStyle = '#9c8058'; ctx.lineWidth = ropeW * .45; ctx.stroke();
+    K.forEach(clock);
+    /* nail head in front of the rope, which hangs on the shank behind it */
+    ctx.save();
+    /* the same shading as the CSS nail in the title (.nail), so nothing changes when the canvas takes over:
+       radial-gradient(circle at 34% 30%) reaching the farthest corner, plus its thin inset ring and drop shadow */
+    const r = nail.r, gx = nail.x - .32 * r, gy = nail.y - .4 * r, far = Math.hypot(1.32 * r, 1.4 * r), u = r / .085; /* u: 1em in px */
+    ctx.shadowColor = 'rgba(15, 26, 46, .45)'; ctx.shadowBlur = .05 * u; ctx.shadowOffsetY = .025 * u;
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, far);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(.14, '#ffffff'); g.addColorStop(.34, '#c9d0db'); g.addColorStop(.72, '#7d8899'); g.addColorStop(1, '#4b5566');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(nail.x, nail.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    const ring = .012 * u; ctx.strokeStyle = 'rgba(15, 26, 46, .35)'; ctx.lineWidth = ring; ctx.beginPath(); ctx.arc(nail.x, nail.y, r - ring / 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  function frame(now) {
+    raf = 0; if (!visible || !ready) return;
+    const dt = last ? Math.min(.1, (now - last) / 1000) : STEP; last = now;
+    /* one smoothly-timed step per frame: no stutter from uneven frame pacing */
+    ema += (Math.min(1 / 30, Math.max(1 / 144, dt)) - ema) * .1;
+    if (!asleep && !reduced) step(ema);
+    if (gone > 70) build(true);
+    if (!asleep || now - lastDraw > 500) { draw(); lastDraw = now; }
+    raf = requestAnimationFrame(frame);
+  }
+  const loop = () => { if (!raf && visible) { last = 0; raf = requestAnimationFrame(frame); } };
+  const wake = () => { asleep = false; calm = 0; loop(); };
+
+  /* grab a clock and throw it */
+  const toLocal = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const hit = q => K.find(k => Math.hypot(P[k.c].x - q.x, P[k.c].y - q.y) < R * 1.3);
+  hero.addEventListener('pointerdown', e => {
+    if (!ready || e.button > 0 || reduced) return;
+    const q = toLocal(e), k = hit(q); if (!k) return;
+    if (pin >= 0) { P[pin].w = 1; pin = -2; slide = 0; } /* the drop's landing hold lets go once a hand takes over: from here the rope just rests on the nail by friction */
+    grabbed = k; grabT = q; P[k.c].w = 0; e.preventDefault(); hero.setPointerCapture(e.pointerId); hero.style.cursor = 'grabbing'; wake();
+  });
+  hero.addEventListener('pointermove', e => {
+    if (!ready) return;
+    const q = toLocal(e);
+    if (grabbed) { grabT = q; return; }
+    hero.style.cursor = hit(q) ? 'grab' : '';
+  });
+  const release = () => { if (!grabbed) return; P[grabbed.c].w = P[grabbed.c].w0; grabbed = null; hero.style.cursor = ''; };
+  hero.addEventListener('pointerup', release); hero.addEventListener('pointercancel', release);
+
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) loop(); }).observe(hero);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; loop(); } });
+  let rw = innerWidth, rt; addEventListener('resize', () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rt); rt = setTimeout(() => { build(false); wake(); draw(); }, 120); });
+  const start = () => setTimeout(() => { build(!reduced); draw(); loop(); }, reduced ? 0 : 350);
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start);
+  window.__rope = { times: () => [clockTime(true), clockTime(false)], stats: () => ({ N, R, nail, pin, stretch: CONS.slice(0, N - 1).reduce((s, c) => s + Math.hypot(P[c[1]].x - P[c[0]].x, P[c[1]].y - P[c[0]].y), 0) / CONS.slice(0, N - 1).reduce((s, c) => s + c[2], 0), clocks: K.map(k => ({ x: P[k.c].x, y: P[k.c].y })), asleep }) };
+})();
+
+/* draggable answer cards */
+(() => {
+  const vis = $('.hero-visual'), wide = window.matchMedia('(min-width: 981px)');
+  $$('.hero-visual .reply').forEach(card => {
+    let sx = 0, sy = 0, ox = 0, oy = 0, on = false;
+    /* the cards are tilted, so a sub-pixel position makes their text soft; snap every position to whole device pixels */
+    const snap = v => { const r = window.devicePixelRatio || 1; return Math.round(v * r) / r; };
+    const place = (dx, dy, bl, bt) => { bl += scrollX; bt += scrollY; dx = snap(bl + dx) - bl; dy = snap(bt + dy) - bt; /* page coordinates: the scroll offset must not shift the phase */ card._d = [dx, dy]; card.style.translate = `${dx}px ${dy}px`; };
+    const settle = () => { if (!wide.matches) { card._d = null; card.style.translate = ''; ox = oy = 0; return; } const cr = card.getBoundingClientRect(), cur = card._d || [0, 0]; place(cur[0], cur[1], cr.left - cur[0], cr.top - cur[1]); [ox, oy] = card._d; };
+    settle(); addEventListener('resize', settle); addEventListener('load', settle);
+    card.addEventListener('pointerdown', e => {
+      if (!wide.matches || e.button > 0) return;
+      e.stopPropagation(); on = true; sx = e.clientX; sy = e.clientY; card.setPointerCapture(e.pointerId); card.classList.add('drag');
+    });
+    card.addEventListener('pointermove', e => {
+      if (!on) return;
+      const vr = vis.getBoundingClientRect(), cr = card.getBoundingClientRect(), cur = card._d || [0, 0];
+      const bl = cr.left - cur[0], bt = cr.top - cur[1], m = 40;
+      const dx = Math.max(vr.left - m - bl, Math.min(vr.right + m - bl - cr.width, ox + e.clientX - sx));
+      const dy = Math.max(vr.top - m - bt, Math.min(vr.bottom + m - bt - cr.height, oy + e.clientY - sy));
+      place(dx, dy, bl, bt);
+    });
+    const up = () => { if (!on) return; on = false; card.classList.remove('drag'); if (card._d) [ox, oy] = card._d; };
+    card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
+  });
+})();
+
+/* ========================= explainer ========================= */
+(() => {
+  const later = f => requestAnimationFrame(() => requestAnimationFrame(f));
+  const css = (e, o) => { for (const k in o) e.style[k] = o[k]; return e; };
+  const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+  /* ---------- chapter 1: the sampling wall ---------- */
+  const ws = $('#wallSvg'), wdefs = sv('defs', {}, ws);
+  const pat = sv('pattern', { id: 'brick', width: 28, height: 16, patternUnits: 'userSpaceOnUse', x: 346, y: 0 }, wdefs);
+  sv('rect', { width: 28, height: 16, fill: '#2f3a4e' }, pat);
+  sv('path', { d: 'M0 7.5H28M0 15.5H28M14 0V7.5M7 8V15.5M21 8V15.5', stroke: '#4a576e', 'stroke-width': 1.2, fill: 'none' }, pat);
+  const ahead = sv('marker', { id: 'wArr', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' }, wdefs); sv('path', { d: 'M0 0L10 5L0 10z', fill: C.ink }, ahead);
+  const TOK = ['So', 'the', 'answer', 'is', 'two', '.'], DEC = [1, 1, 0, 1, 0, 1];
+  const FX = [20, 416], TW = 44, TG = 4, FW = 6 * TW + 5 * TG, TY = 66, TH = 36, MY = 120, HY = 172, CH = 12, CG = 2, ROWS = 6, PY = 300;
+  const colX = (f, i) => FX[f] + i * (TW + TG) + TW / 2;
+  const shades = ['#1f4c8a', '#2b65ac', '#4f7fc4', '#7fa6dc', '#a9c3e8', '#d3e1f4'];
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(5);
+  const pill = (parent, x, y, txt, kind) => {
+    const g = sv('g', { class: 'tr' }, parent), w = 14 + txt.length * 7.4, gold = kind === 'gold';
+    sv('rect', { x: x - w / 2, y: y - 12, width: w, height: 24, rx: 12, fill: gold ? '#fcf0d0' : '#fbe2df', stroke: gold ? C.gold : C.rose, 'stroke-width': 1.6 }, g);
+    sv('text', { x, y: y + 4, 'text-anchor': 'middle', class: 'pill', fill: gold ? C.goldDeep : C.rose }, g).textContent = txt;
+    return g;
+  };
+  function frame(f) {
+    const g = sv('g', { class: 'tr' }, ws), cx = FX[f] + FW / 2;
+    sv('text', { x: cx, y: 24, 'text-anchor': 'middle', class: 'lab', fill: C.ink }, g).textContent = f ? 'denoising step t + 1' : 'denoising step t';
+    sv('text', { x: FX[f], y: TY - 9, class: 'cap2' }, g).textContent = 'TOKENS';
+    sv('text', { x: FX[f], y: HY - 9, class: 'cap2' }, g).textContent = 'HIDDEN STATES';
+    const model = sv('g', { class: 'tr' }, g);
+    sv('rect', { x: FX[f], y: MY, width: FW, height: 24, rx: 12, fill: '#eef2f8', stroke: '#d5deeb' }, model);
+    sv('text', { x: cx, y: MY + 16, 'text-anchor': 'middle', class: 'axt', style: 'font-size:11px;font-weight:600' }, model).textContent = 'one forward pass of the model';
+    for (let i = 0; i < 6; i++) { sv('path', { d: `M${colX(f, i)} ${TY + TH + 3}V${MY - 3}M${colX(f, i)} ${MY + 27}V${HY - 20}`, stroke: '#d5deeb', 'stroke-width': 1.4 }, model); }
+    const tiles = TOK.map((w, i) => {
+      const tg = sv('g', { class: 'tr' }, g), x = FX[f] + i * (TW + TG);
+      const r = sv('rect', { x, y: TY, width: TW, height: TH, rx: 8, class: 'tr' }, tg), t = sv('text', { x: x + TW / 2, y: TY + TH / 2 + 4, 'text-anchor': 'middle', class: 'tok tr' }, tg);
+      return { g: tg, r, t };
+    });
+    const cells = TOK.map((w, i) => Array.from({ length: ROWS }, (_, k) => sv('rect', { x: FX[f] + i * (TW + TG), y: HY + k * (CH + CG), width: TW, height: CH, rx: 2.5, fill: shades[Math.floor(rnd() * shades.length)], class: 'tr' }, g)));
+    return { g, model, tiles, cells };
+  }
+  const A = frame(0), B = frame(1);
+  const lead = (f, i) => sv('path', { d: `M${colX(f, i)} ${HY + ROWS * (CH + CG)}V${PY - 13}`, stroke: '#c9ced8', 'stroke-width': 1.4, 'stroke-dasharray': '3 3', class: 'tr' }, ws);
+  const pA2 = sv('g', { class: 'tr' }, ws); pA2.append(lead(0, 2), pill(ws, colX(0, 2), PY, 'answer', 'gold'));
+  const pA4 = sv('g', { class: 'tr' }, ws); pA4.append(lead(0, 4), pill(ws, colX(0, 4), PY, 'two', 'gold'));
+  const pB4 = sv('g', { class: 'tr' }, ws); pB4.append(lead(1, 4), pill(ws, colX(1, 4), PY, 'three', 'rose'));
+  const was = sv('text', { x: colX(1, 4) + 30, y: PY + 4, class: 'pill', fill: C.goldDeep, 'text-decoration': 'line-through', opacity: .75 }, pB4); was.textContent = 'two';
+  /* the wall: a gap lets tokens through, bricks stop the hidden states */
+  const wall = sv('g', {}, ws);
+  sv('rect', { x: 346, y: 2, width: 28, height: 52, rx: 3, fill: 'url(#brick)' }, wall);
+  sv('rect', { x: 346, y: 114, width: 28, height: 222, rx: 3, fill: 'url(#brick)' }, wall);
+  sv('text', { transform: 'translate(364 226) rotate(-90)', 'text-anchor': 'middle', fill: '#fff', style: 'font: 700 10.5px Inter, sans-serif; letter-spacing: .24em' }, wall).textContent = 'SAMPLING';
+  const pass = sv('line', { x1: FX[0] + FW + 6, y1: TY + TH / 2, x2: FX[1] - 8, y2: TY + TH / 2, stroke: '#c9ced8', 'stroke-width': 2.4, 'stroke-dasharray': '4 5', class: 'tr' }, ws);
+  const ok = sv('g', { class: 'tr', opacity: 0 }, ws); sv('circle', { cx: 360, cy: TY + TH / 2, r: 10, fill: C.mint }, ok); sv('path', { d: `M355 ${TY + TH / 2}l3.5 3.5 6.5 -7`, stroke: '#fff', 'stroke-width': 2.4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, ok);
+  const no = sv('g', { class: 'tr', opacity: 0 }, ws); sv('circle', { cx: 330, cy: HY + 106, r: 12, fill: '#fff', stroke: C.rose, 'stroke-width': 2.2 }, no); sv('path', { d: `M325 ${HY + 101}l10 10m0 -10l-10 10`, stroke: C.rose, 'stroke-width': 2.4, 'stroke-linecap': 'round' }, no);
+  const foot = sv('text', { x: 360, y: 356, 'text-anchor': 'middle', class: 'axt tr', fill: C.ink, opacity: 0, style: 'font-weight:600' }, ws); foot.textContent = 'Only tokens cross the wall. Hidden states do not.';
+  /* the column whose hidden state "knows" the answer */
+  const colBox = (f, col) => sv('rect', { x: FX[f] + 4 * (TW + TG) - 4, y: HY - 4, width: TW + 8, height: ROWS * (CH + CG) + 6, rx: 7, fill: 'none', stroke: col, 'stroke-width': 2.2, class: 'tr', opacity: 0 }, ws);
+  const hlA = colBox(0, C.gold), hlB = colBox(1, C.rose);
+  function tile(t, kind, word, flash) {
+    const S = { m: ['#f3f4f7', '#aeb6c3', '4 3', '?', '#9aa3b2'], d: [C.navy, C.navy, '', word, '#fff'], e: ['none', '#e3e5ea', '4 3', '', 'none'] }[kind];
+    t.r.setAttribute('fill', S[0]); t.r.setAttribute('stroke', S[1]); t.r.setAttribute('stroke-dasharray', S[2]); t.r.setAttribute('stroke-width', 1.5);
+    t.t.textContent = S[3]; t.t.setAttribute('fill', S[4]);
+    t.r.style.filter = flash ? 'drop-shadow(0 0 6px rgba(217,151,13,.9))' : '';
+  }
+  let anims = [], clones = [];
+  const WALL_FACE = 344;
+  function wallStep(s, fwd) {
+    anims.forEach(a => a.cancel()); anims = []; clones.forEach(c => c.remove()); clones = [];
+    const crash = fwd && s === 3 && !reduced;
+    A.tiles.forEach((t, i) => tile(t, DEC[i] || (s >= 2 && i === 2) ? 'd' : 'm', TOK[i], s === 2 && i === 2));
+    css(A.g, { opacity: s === 4 ? .38 : 1 });
+    A.cells.forEach((col, i) => col.forEach((c, k) => {
+      if (crash) { /* each cell slides into the wall, piles up against it and drops */
+        css(c, { transition: 'none', opacity: 0, transform: 'none' });
+        const dx = WALL_FACE - (FX[0] + i * (TW + TG) + TW), rot = (i + k) % 2 ? 22 : -18;
+        anims.push(c.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${dx}px,0)`, opacity: 1, offset: .55 }, { transform: `translate(${dx - 6}px,${70 + k * 12}px) rotate(${rot}deg)`, opacity: 0 }],
+          { duration: 1500, delay: 500 + (5 - i) * 90 + k * 25, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'both' }));
+      } else if (s >= 3) css(c, { transition: 'none', opacity: 0, transform: 'none' });
+      else if (s === 1 && fwd) { css(c, { transition: 'none', opacity: 0, transform: 'none' }); later(() => css(c, { transition: '', transitionDelay: (i * 70 + k * 35) + 'ms', opacity: 1 })); }
+      else css(c, { transition: '', transitionDelay: '0ms', opacity: 1, transform: 'none' });
+    }));
+    css(hlA, { transitionDelay: s === 1 && fwd ? '1.4s' : '0s', opacity: s <= 2 ? 1 : 0 });
+    if (s === 1 && fwd) { css(hlA, { transition: 'none', opacity: 0 }); later(() => css(hlA, { transition: '', transitionDelay: '1.4s', opacity: 1 })); }
+    css(pA2, { transitionDelay: s === 1 && fwd ? '.9s' : '0s', opacity: s === 1 ? 1 : 0, transform: s >= 2 ? `translateY(${TY + TH / 2 - PY}px)` : 'none' });
+    if (crash) {
+      css(pA4, { transition: 'none', opacity: 0, transform: 'none' });
+      const dx = WALL_FACE - colX(0, 4) - 20;
+      anims.push(pA4.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: `translate(${dx}px,0)`, opacity: 1, offset: .55 }, { transform: `translate(${dx - 4}px,40px) rotate(16deg)`, opacity: 0 }], { duration: 1500, delay: 700, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'both' }));
+    } else css(pA4, { transition: '', transitionDelay: s === 1 && fwd ? '1.1s' : '0s', opacity: s <= 2 ? 1 : 0, transform: 'none' });
+    if (s === 1 && fwd) { [pA2, pA4].forEach((p, k) => { css(p, { transition: 'none', opacity: 0 }); later(() => css(p, { transition: '', transitionDelay: (.9 + k * .25) + 's', opacity: 1 })); }); }
+    /* next step: the tokens travel through the gap in the wall */
+    css(B.g, { opacity: s >= 3 ? 1 : .35 });
+    css(B.model, { opacity: s >= 4 ? 1 : .4 });
+    B.tiles.forEach((t, i) => {
+      tile(t, s < 3 ? 'e' : DEC[i] || i === 2 ? 'd' : 'm', TOK[i], false);
+      if (crash) {
+        css(t.g, { transition: 'none', opacity: 0, transform: 'none' });
+        const cl = A.tiles[i].g.cloneNode(true); cl.removeAttribute('class'); ws.appendChild(cl); clones.push(cl);
+        const a = cl.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${FX[1] - FX[0]}px)` }], { duration: 1300, delay: 150 + i * 110, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'both' });
+        a.onfinish = () => { cl.remove(); css(t.g, { opacity: 1 }); }; anims.push(a);
+      } else css(t.g, { transition: '', transitionDelay: '0ms', opacity: 1, transform: 'none' });
+    });
+    B.cells.forEach((col, i) => col.forEach((c, k) => css(c, { transitionDelay: s === 4 ? (300 + i * 70 + k * 35) + 'ms' : '0ms', opacity: s === 4 ? 1 : 0 })));
+    css(hlB, { transitionDelay: s === 4 ? '1.3s' : '0s', opacity: s === 4 ? 1 : 0 });
+    css(pB4, { transitionDelay: s === 4 ? '1.5s' : '0s', opacity: s === 4 ? 1 : 0 });
+    /* wall */
+    pass.setAttribute('stroke', s >= 3 ? C.ink : '#c9ced8'); pass.setAttribute('stroke-dasharray', s >= 3 ? '' : '4 5'); pass.setAttribute('marker-end', s >= 3 ? 'url(#wArr)' : '');
+    css(ok, { transitionDelay: crash ? '1.2s' : '0s', opacity: s >= 3 ? 1 : 0 }); css(no, { transitionDelay: crash ? '1.4s' : '0s', opacity: s >= 3 ? 1 : 0 }); css(foot, { transitionDelay: crash ? '2s' : '0s', opacity: s >= 3 ? 1 : 0 });
+  }
+
+  /* ---------- chapter 2: two clocks, in 3D (first three principal components, as in the paper) ---------- */
+  const cs = $('#clockSvg');
+  const bez = P => t => { const u = 1 - t; return [0, 1, 2].map(k => u * u * u * P[0][k] + 3 * u * u * t * P[1][k] + 3 * u * t * t * P[2][k] + t * t * t * P[3][k]); };
+  const mC = bez([[-0.2, -0.72, 0.35], [-1.15, -0.5, 0.55], [-1.0, 1.0, 0.1], [-0.25, 0.9, -0.2]]);
+  const dC = bez([[0.92, -0.95, -0.5], [1.08, -0.2, -0.7], [0.82, 0.4, 0.3], [0.62, 0.86, -0.1]]);
+  const gC = t => { const a = mC(t), b = dC(t); return a.map((v, k) => (1 - t) * v + t * b[k]); };
+  const view = { az: .5, el: .34, S: 118, cx: 400, cy: 204 };
+  const proj = p => {
+    const ca = Math.cos(view.az), sa = Math.sin(view.az), ce = Math.cos(view.el), se = Math.sin(view.el);
+    const x1 = p[0] * ca + p[2] * sa, z1 = -p[0] * sa + p[2] * ca, y2 = p[1] * ce - z1 * se, z2 = p[1] * se + z1 * ce;
+    return [view.cx + view.S * x1, view.cy - view.S * y2, z2];
+  };
+  const mix = (a, b, t) => { const h = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)); const A = h(a), B = h(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',')})`; };
+  const GOLD = ['#f6dc94', '#c48600'], BLUE = ['#b7cdee', '#1f4c8a'], ORANGE = '#e07b39';
+  /* scene */
+  const gPanes = sv('g', {}, cs), gAx = sv('g', {}, cs), gDots = sv('g', {}, cs), gCurves = sv('g', {}, cs), gTop = sv('g', {}, cs);
+  const panes = [0, 1, 2].map(() => sv('polygon', { fill: '#f1f3f6', stroke: '#dde2ea', 'stroke-width': 1 }, gPanes));
+  const grids = [0, 1, 2].map(() => [0, 1, 2, 3, 4, 5].map(() => sv('line', { stroke: '#e3e7ed', 'stroke-width': 1 }, gPanes)));
+  const axLab = ['PC1', 'PC2', 'PC3'].map(t => { const e = sv('text', { class: 'axt', 'text-anchor': 'middle', style: 'font-weight:600' }, gAx); e.textContent = t; return e; });
+  const rd = (s => () => (s = (s * 48271) % 2147483647) / 2147483647)(13);
+  const gauss = () => (rd() + rd() + rd() - 1.5) * .11;
+  const DOTS = Array.from({ length: 110 }, (_, i) => {
+    const t = Math.min(.99, Math.max(.01, i / 109 + (rd() - .5) * .01)), dec = rd() < t, c = (dec ? dC : mC)(t);
+    return { t, dec, p: [c[0] + gauss(), c[1] + gauss(), c[2] + gauss()], e: sv('circle', { r: 4 }, gDots) };
+  });
+  const SEG = 48, ts = Array.from({ length: SEG + 1 }, (_, i) => i / SEG);
+  const segs = f => ts.slice(0, -1).map(() => sv('line', { 'stroke-width': 4.5, 'stroke-linecap': 'round' }, gCurves));
+  const mSeg = segs(), dSeg = segs();
+  const gLine = sv('path', { fill: 'none', stroke: ORANGE, 'stroke-width': 3, 'stroke-dasharray': '8 6', 'stroke-linecap': 'round' }, gCurves);
+  const bead = (fill, ring) => sv('circle', ring ? { r: 7.5, fill: '#fff', stroke: fill, 'stroke-width': 3.2 } : { r: 7.5, fill, stroke: '#fff', 'stroke-width': 2.5 }, gTop);
+  const bM = bead(GOLD[1]), bD = bead(BLUE[1]), bG = bead(ORANGE, true);
+  const btxt = (txt, col) => { const e = sv('text', { class: 'lab', fill: col }, gTop); e.textContent = txt; return e; };
+  const lcM = btxt('masked clock', C.ink), lcD = btxt('decoded clock', C.ink);
+  /* legend */
+  const leg = sv('g', {}, cs);
+  const legItem = (y, kind, col, txt) => { const g = sv('g', { class: 'tr' }, leg); if (kind === 'dot') sv('circle', { cx: 28, cy: y - 4, r: 5.5, fill: col }, g); else sv('line', { x1: 20, y1: y - 4, x2: 38, y2: y - 4, stroke: col, 'stroke-width': kind === 'dash' ? 3 : 4.5, 'stroke-dasharray': kind === 'dash' ? '5 4' : '', 'stroke-linecap': 'round' }, g); sv('text', { x: 46, y, class: 'axt', fill: C.ink, style: 'font-weight:600' }, g).textContent = txt; return g; };
+  const LM = legItem(26, 'dot', GOLD[1], 'masked token'), LD = legItem(48, 'dot', BLUE[1], 'decoded token'), LG = legItem(70, 'dash', ORANGE, 'global clock');
+  const LS = sv('text', { x: 20, y: 92, class: 'axt tr', style: 'font-size:11px' }, leg); LS.textContent = 'lighter = earlier in denoising';
+  /* state */
+  let cst = { s: 1, t0: 0, fwd: false }, craf = 0;
+  const clamp01 = x => Math.max(0, Math.min(1, x)), e3 = x => 1 - Math.pow(1 - x, 3);
+  const setA = (e, a) => { for (const k in a) e.setAttribute(k, a[k]); };
+  function drawClocks(now) {
+    craf = 0;
+    if (!cs.closest('.ex-panel').classList.contains('on')) return;
+    view.az = .5 + (reduced ? 0 : .22 * Math.sin(now / 2600));
+    const s = cst.s, el = now - cst.t0, anim = cst.fwd && !reduced;
+    /* back panes: the floor, and the far x and z walls */
+    const far = (n) => proj(n)[2] - proj([0, 0, 0])[2] < 0;
+    const xw = far([1, 0, 0]) ? 1 : -1, zw = far([0, 0, 1]) ? 1 : -1;
+    const faces = [[[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[xw, -1, -1], [xw, 1, -1], [xw, 1, 1], [xw, -1, 1]], [[-1, -1, zw], [1, -1, zw], [1, 1, zw], [-1, 1, zw]]];
+    faces.forEach((f, i) => setA(panes[i], { points: f.map(p => proj(p).slice(0, 2).map(v => v.toFixed(1)).join(',')).join(' ') }));
+    const gl = [-.5, 0, .5], lines = [
+      gl.flatMap(v => [[[v, -1, -1], [v, -1, 1]], [[-1, -1, v], [1, -1, v]]]),
+      gl.flatMap(v => [[[xw, v, -1], [xw, v, 1]], [[xw, -1, v], [xw, 1, v]]]),
+      gl.flatMap(v => [[[-1, v, zw], [1, v, zw]], [[v, -1, zw], [v, 1, zw]]])];
+    lines.forEach((L, i) => L.forEach(([a, b], k) => { const A = proj(a), B = proj(b); setA(grids[i][k], { x1: A[0], y1: A[1], x2: B[0], y2: B[1] }); }));
+    const lp = (p, dx, dy, e) => { const P = proj(p); setA(e, { x: P[0] + dx, y: P[1] + dy }); };
+    lp([0, -1, -zw], 0, 26, axLab[0]); lp([-xw, -1, 0], -xw * 18, 24, axLab[2]); lp([-xw, 0, zw], -xw * 22 - 8, 4, axLab[1]);
+    /* token dots */
+    const reveal = s === 1 && anim ? clamp01((el - 200) / 1600) : 1;
+    DOTS.forEach(d => {
+      const P = proj(d.p), on = d.t <= reveal, col = s >= 2 ? mix(...(d.dec ? BLUE : GOLD), d.t) : '#b4bcc8';
+      setA(d.e, { cx: P[0].toFixed(1), cy: P[1].toFixed(1), r: (3.4 + 1.1 * P[2]).toFixed(2), fill: col, opacity: on ? (s >= 3 ? .45 : .9) : 0 });
+    });
+    /* global clock */
+    const gOp = s === 3 ? clamp01(anim ? (el - 150) / 500 : 1) : s === 4 ? .25 : 0;
+    setA(gLine, { d: 'M' + ts.map(t => proj(gC(t)).slice(0, 2).map(v => v.toFixed(1)).join(' ')).join('L'), opacity: gOp });
+    /* reading the clocks at one moment: three beads travel along masked, decoded and global */
+    const bk = s === 3 ? (anim ? e3(clamp01((el - 500) / 1900)) : 1) : 0, u = .06 + .44 * bk;
+    const lab3 = s === 3 && bk > .98 ? 1 : 0;
+    [[bM, mC, null], [bD, dC, null], [bG, gC, null]].forEach(([b, f, lb, dx, dy, an]) => { const P = proj(f(u)); setA(b, { cx: P[0], cy: P[1], opacity: s === 3 ? 1 : 0 }); if (lb) setA(lb, { x: P[0] + dx, y: P[1] + dy, 'text-anchor': an, opacity: lab3 }); });
+    /* state clocks, drawn along denoising */
+    const dk = s === 4 ? (anim ? clamp01((el - 150) / 1400) : 1) : 0;
+    [[mSeg, mC, GOLD], [dSeg, dC, BLUE]].forEach(([S, f, pal]) => S.forEach((ln, i) => { const A = proj(f(ts[i])), B = proj(f(ts[i + 1])); setA(ln, { x1: A[0], y1: A[1], x2: B[0], y2: B[1], stroke: mix(pal[0], pal[1], ts[i]), opacity: ts[i + 1] <= dk + 1e-9 ? 1 : 0 }); }));
+    { const A = proj(mC(.35)), B = proj(dC(.35)); setA(lcM, { x: A[0] - 16, y: A[1] + 4, 'text-anchor': 'end', opacity: dk >= 1 ? 1 : 0 }); setA(lcD, { x: B[0] + 16, y: B[1] + 4, opacity: dk >= 1 ? 1 : 0 }); }
+    /* legend */
+    css(LM, { opacity: s >= 2 ? 1 : 0 }); css(LD, { opacity: s >= 2 ? 1 : 0 }); css(LG, { opacity: s >= 3 ? 1 : 0 }); css(LS, { opacity: s >= 2 ? 1 : 0 });
+    craf = requestAnimationFrame(drawClocks);
+  }
+  function clockStep(s, fwd) { cst = { s, t0: performance.now(), fwd }; if (!craf) craf = requestAnimationFrame(drawClocks); }
+  new MutationObserver(() => { if (!craf) craf = requestAnimationFrame(drawClocks); }).observe(cs.closest('.ex-panel'), { attributes: true, attributeFilter: ['class'] });
+
+  /* chapter 3: residual vectors */
+  const vs = $('#vecSvg'), CUR = '#4f7fc4';
+  const vd = sv('defs', {}, vs);
+  const sh = sv('filter', { id: 'vShadow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, vd); sv('feDropShadow', { dx: 0, dy: 1.5, stdDeviation: 1.6, 'flood-color': '#0f1a2e', 'flood-opacity': .22 }, sh);
+  const dg = sv('pattern', { id: 'vDots', width: 24, height: 24, patternUnits: 'userSpaceOnUse', x: 6, y: 6 }, vd); sv('circle', { cx: 12, cy: 12, r: 1.1, fill: '#d3d8e0' }, dg);
+  const O = [150, 262];
+  sv('rect', { x: 40, y: 0, width: 590, height: 300, fill: 'url(#vDots)' }, vs);
+  sv('line', { x1: 100, y1: O[1], x2: 610, y2: O[1], stroke: '#e1e4ea', 'stroke-width': 1.2 }, vs); sv('line', { x1: O[0], y1: 292, x2: O[0], y2: 8, stroke: '#e1e4ea', 'stroke-width': 1.2 }, vs);
+  const aPrev = [290, -222], mu = [250, -80], aCur = [330, -96], tilde = [aPrev[0] - mu[0], aPrev[1] - mu[1]], beta = .3;
+  /* tapered shaft, swept arrowhead: drawn as one filled shape */
+  const shape = (f, t, w) => {
+    const dx = t[0] - f[0], dy = t[1] - f[1], L = Math.hypot(dx, dy); if (L < .5) return '';
+    const ux = dx / L, uy = dy / L, nx = -uy, ny = ux, hl = Math.min(13 + w * 1.6, L * .5), hw = 3.2 + w * 1.15, s0 = w * .28, s1 = w * .5;
+    const bx = t[0] - ux * hl, by = t[1] - uy * hl, wx = bx - ux * hl * .22, wy = by - uy * hl * .22;
+    const pts = [[f[0] + nx * s0, f[1] + ny * s0], [bx + nx * s1, by + ny * s1], [wx + nx * hw, wy + ny * hw], [t[0], t[1]], [wx - nx * hw, wy - ny * hw], [bx - nx * s1, by - ny * s1], [f[0] - nx * s0, f[1] - ny * s0]];
+    return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
+  };
+  const arrow = (col, w, ghost) => {
+    const g = sv('g', {}, vs);
+    const l = sv('path', ghost ? { fill: 'rgba(242,193,78,.14)', stroke: col, 'stroke-width': 1.6, 'stroke-dasharray': '5 4', 'stroke-linejoin': 'round' } : { fill: col, filter: 'url(#vShadow)', 'stroke-linejoin': 'round' }, g);
+    const t = sv('text', { class: 'labm', fill: col }, g); g.style.opacity = 0; g.style.transition = 'opacity .5s ease';
+    return { g, l, t, w, from: [...O], to: [...O] };
+  };
+  const V = { prev: arrow(C.navy, 4.5), mu: arrow(C.gold, 4.5), tl: arrow(C.mint, 4.5), cur: arrow(CUR, 4.5), out: arrow(C.ink, 6) };
+  sv('circle', { cx: O[0], cy: O[1], r: 3.5, fill: C.ink, stroke: '#fff', 'stroke-width': 1.5 }, vs); /* origin, drawn above the arrow tails */
+  const setLab = (a, html) => { a.t.innerHTML = html; };
+  setLab(V.prev, 'a<tspan dy="-7" font-size="12">(t−1)</tspan>'); setLab(V.mu, 'μ<tspan dy="5" font-size="12">s</tspan><tspan dy="-5" font-style="normal" font-family="Inter" font-size="12.5" font-weight="600"> clock</tspan>');
+  setLab(V.cur, 'a<tspan dy="-7" font-size="12">(t)</tspan>'); setLab(V.out, 'â<tspan dy="-7" font-size="12">(t)</tspan>');
+  V.mu.t.setAttribute('fill', C.goldDeep);
+  const place = (a, f, t, lab, op) => { a.from = f.slice(); a.to = t.slice(); a.l.setAttribute('d', shape(f, t, a.w)); if (lab) { a.t.setAttribute('x', lab[0]); a.t.setAttribute('y', lab[1]); } if (op != null) a.g.style.opacity = op; };
+  const add = (p, v, k = 1) => [p[0] + v[0] * k, p[1] + v[1] * k];
+  const wait = ms => new Promise(r => setTimeout(r, reduced ? 0 : ms));
+  let vgen = 0;
+  const tween = (a, f, t, lab, g, ms) => { const f0 = a.from.slice(), t0 = a.to.slice(), st = performance.now(), ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; return new Promise(res => { const fr = now => { if (g !== vgen) return res(false); const k = reduced ? 1 : Math.min(1, (now - st) / ms), e = ease(k); place(a, [f0[0] + (f[0] - f0[0]) * e, f0[1] + (f[1] - f0[1]) * e], [t0[0] + (t[0] - t0[0]) * e, t0[1] + (t[1] - t0[1]) * e], lab); if (k < 1) requestAnimationFrame(fr); else res(true); }; requestAnimationFrame(fr); }); };
+  async function vectors(s) {
+    const g = ++vgen;
+    const pPrev = add(O, aPrev), pMu = add(O, mu), pTil = add(O, tilde), pTb = add(O, tilde, beta), pCur = add(O, aCur), pOut = add(pCur, tilde, beta);
+    place(V.prev, O, pPrev, [pPrev[0] + 10, pPrev[1] + 4], s >= 3 ? .18 : 1);
+    place(V.mu, O, pMu, [pMu[0] + 10, pMu[1] + 18], s === 1 ? 0 : s >= 3 ? .18 : 1);
+    place(V.cur, O, O, null, 0); place(V.out, O, O, null, 0);
+    setLab(V.tl, s >= 3 ? 'β ã' : 'ã');
+    $$('#eqline .t').forEach(t => t.classList.toggle('on', +t.dataset.p <= s));
+    if (s === 1) place(V.tl, pMu, pMu, null, 0);
+    if (s === 2) {
+      place(V.tl, pMu, pMu, [pMu[0] + 12, pMu[1] - 40], 1);
+      await wait(500); if (g !== vgen) return;
+      if (!(await tween(V.tl, pMu, pPrev, [pMu[0] + 32, pMu[1] - 70], g, 950))) return;
+      await wait(400); if (g !== vgen) return;
+      await tween(V.tl, O, pTil, [pTil[0] - 26, pTil[1] - 10], g, 1000);
+    }
+    if (s === 3) { place(V.tl, O, pTil, [pTil[0] - 26, pTil[1] - 10], 1); await wait(250); if (g !== vgen) return; await tween(V.tl, O, pTb, [pTb[0] - 46, pTb[1] - 4], g, 1000); }
+    if (s === 4) {
+      place(V.tl, O, pTb, [pTb[0] - 46, pTb[1] - 4], 1); V.cur.g.style.opacity = 1;
+      if (!(await tween(V.cur, O, pCur, [pCur[0] + 12, pCur[1] + 18], g, 800))) return;
+      await wait(200); if (g !== vgen) return;
+      if (!(await tween(V.tl, pCur, pOut, [pOut[0] + 12, pOut[1] + 6], g, 900))) return;
+      V.out.g.style.opacity = 1; await tween(V.out, O, pOut, [pOut[0] - 34, pOut[1] - 10], g, 900);
+    }
+  }
+
+
+  /* ---------- runner ---------- */
+  const STORY = [
+    [['A step computes more than it keeps', 'The model reads the partial answer and, in one forward pass, computes a continuous hidden state for every position. Under a still-masked slot, that state already points to <b class="gk">“two”</b>.'],
+     ['Sampling writes down one token', 'Only the most confident prediction, <b>“answer”</b>, becomes a token. The slot pointing to “two” is not confident enough yet, so it stays masked.'],
+     ['The sampling wall', 'Only the discrete tokens reach the next step. The hidden states, and the “two” they held, are thrown away.'],
+     ['The next step starts from scratch', 'Reading the tokens alone, the model now predicts <b class="rk">“three”</b>. This is common: 14–26% of the objects a model mentions at masked positions are gone one step later.']],
+    [['Activations drift over time', 'Each dot is one token’s attention output at some moment of denoising, projected onto its first three principal components. As denoising advances, the cloud moves: activations carry a sense of <b>when</b>.'],
+     ['Two kinds of tokens, two paths', 'Colour the dots by token state, lighter for earlier steps. Masked and decoded tokens travel along clearly different paths.'],
+     ['One global clock misreads tokens', 'A clock is the average activation at each moment of denoising: what the samples are about averages out, only the <b>when</b> remains. A single global clock, shared by all tokens, runs between the two paths: at any moment it reads a value where no token actually is.'],
+     ['One clock per token state', 'Two state clocks, one for masked and one for decoded tokens, follow both paths. Subtracting the matching clock removes the <b>when</b> and keeps the <b>what</b>.']],
+    [['Keep the previous output', 'Start from <span class="mth c-prev"><b>a</b><sup>(t−1)</sup></span>, the attention output of the previous step, which would normally be lost at the sampling wall.'],
+     ['Drop its clock', 'Subtract the clock of its token state, <span class="mth c-mu"><b>μ</b><sub>s</sub></span>. What remains, <span class="mth c-til"><b>ã</b></span>, is specific to this sample.'],
+     ['Scale it down', 'Multiply by <span class="mth c-til">β</span> = 0.3, so the past nudges the current step instead of overriding it.'],
+     ['Add it to the current step', 'Add it to the current output: <span class="mth"><b>â</b><sup>(t)</sup> = <b>a</b><sup>(t)</sup> + β<b>ã</b></span>, at every layer and response position. No training, no extra forward pass.']]
+  ];
+  const KEYS = ['<span><i class="sw m"></i>masked token</span><span><i class="sw d"></i>decoded token</span><span><i class="sw h"></i>hidden state</span><span><i class="sw gs"></i>prediction</span>', '', ''];
+  /* plays on its own through all three chapters and stops at the end (no looping); the controls still work at any time */
+  const DUR = [[3300, 3600, 3700, 4800], [2800, 2800, 4600, 4800], [2800, 4000, 3000, 5600]];
+  const renders = [wallStep, clockStep, s => vectors(s)], panels = $$('.ex-panel'), tabsEl = $$('.ex-tab');
+  const prev = $('#exPrev'), next = $('#exNext'), playBtn = $('#exPlay');
+  const TOT = DUR.map(d => d.reduce((a, b) => a + b, 0));
+  tabsEl.forEach((t, i) => { let acc = 0; DUR[i].slice(0, -1).forEach(d => { acc += d; const n = el('i'); n.style.left = (acc / TOT[i] * 100).toFixed(2) + '%'; $('.track', t).appendChild(n); }); });
+  const ICON = { pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>' };
+  let chap = 0, step = 1, shown = -1, playing = !reduced, visible = false, elapsed = 0, last = 0, raf = 0;
+  const isLast = () => chap === 2 && step === STORY[2].length;
+  function go(c, s, animate = true) {
+    const fwd = animate && (c !== chap || s === step + 1 || shown < 0);
+    if (c !== shown) { panels.forEach((x, i) => x.classList.toggle('on', i === c)); shown = c; }
+    chap = c; step = s; elapsed = 0; renders[c](s, fwd);
+    const n = STORY[c].length;
+    $('#exCount').textContent = `Chapter ${c + 1} · step ${s} of ${n}`;
+    $('#exTitle').textContent = STORY[c][s - 1][0];
+    $('#exBody').innerHTML = STORY[c][s - 1][1] + (KEYS[c] ? `<span class="ex-key">${KEYS[c]}</span>` : '');
+    tabsEl.forEach((t, i) => t.setAttribute('aria-selected', i === c));
+    prev.disabled = c === 0 && s === 1;
+    next.textContent = s < n ? 'Next →' : c < 2 ? `Chapter ${c + 2} →` : 'Start over ↺';
+    fill();
+  }
+  function fill() {
+    const done = DUR[chap].slice(0, step - 1).reduce((a, b) => a + b, 0), f = (done + Math.min(elapsed, DUR[chap][step - 1])) / TOT[chap];
+    tabsEl.forEach((t, i) => { $('.fillbar', t).style.width = (i < chap ? 100 : i === chap ? f * 100 : 0) + '%'; });
+  }
+  function tick(now) {
+    raf = 0; if (!playing || !visible) { last = 0; return; }
+    elapsed += last ? Math.min(100, now - last) : 0; last = now;
+    if (elapsed >= DUR[chap][step - 1]) { if (isLast()) { elapsed = DUR[chap][step - 1]; fill(); setPlaying(false); return; } fwdStep(); } else fill();
+    if (playing) raf = requestAnimationFrame(tick);
+  }
+  const run = () => { if (!raf && playing && visible) { last = 0; raf = requestAnimationFrame(tick); } };
+  function setPlaying(v) { playing = v; playBtn.innerHTML = v ? ICON.pause : ICON.play; playBtn.setAttribute('aria-label', v ? 'Pause' : 'Play'); fill(); run(); }
+  playBtn.addEventListener('click', () => { if (!playing && isLast()) { go(0, 1); setPlaying(true); } else setPlaying(!playing); });
+  const fwdStep = () => step < STORY[chap].length ? go(chap, step + 1) : go((chap + 1) % 3, 1);
+  const backStep = () => step > 1 ? go(chap, step - 1) : chap > 0 && go(chap - 1, STORY[chap - 1].length, false);
+  next.addEventListener('click', () => { const restart = isLast(); fwdStep(); if (restart) setPlaying(true); });
+  prev.addEventListener('click', backStep);
+  tabsEl.forEach(t => t.addEventListener('click', () => go(+t.dataset.c, 1)));
+  $('.ex-frame').addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); fwdStep(); } if (e.key === 'ArrowLeft') { e.preventDefault(); backStep(); } if (e.key === ' ') { e.preventDefault(); setPlaying(!playing); } });
+  setPlaying(playing); go(0, 1, false);
+  /* start (and play the first build-up) when the explainer comes into view; pause the clock while it is off screen */
+  let first = true;
+  if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible && first) { first = false; if (chap === 0 && step === 1) { shown = -1; go(0, 1); } } run(); }, { threshold: .35 }).observe($('#ex'));
+  else { visible = true; run(); }
+  window.__ex = { go, show: (c, s) => go(c, s), pause: () => setPlaying(false) };
+})();
+
+/* ========================= results: before / after ========================= */
+const MODELS = ['LaViDa', 'LaViDa-Reason', 'LLaDA-V', 'MMaDA-MixCoT', 'LaViDa-O'];
+const R_COLS = ['MathVision', 'SQA EA', 'SQA LEA', 'MathVerse', 'MathVista'];
+const RES = {
+  reasoning: { name: 'Reasoning', sub: '5 benchmarks', d: [4.8, 7.2, 0.3, 4.6, 0.3], cols: R_COLS, avg: true, cap: 'MathVision, ScienceQA (explanation-answer and lecture-explanation-answer), MathVerse, MathVista.',
+    rows: [[[9.11, 59.69, 52.50, 17.46, 24.80, 32.71], [10.86, 64.60, 60.04, 19.54, 32.30, 37.47]], [[18.49, 56.02, 53.35, 25.28, 40.00, 38.63], [19.64, 68.96, 67.58, 26.47, 46.50, 45.83]], [[19.47, 84.18, 82.94, 25.10, 52.60, 52.86], [18.42, 82.90, 83.89, 25.20, 55.50, 53.18]], [[10.36, 47.79, 46.50, 15.69, 27.20, 29.51], [12.76, 52.31, 52.55, 21.73, 31.10, 34.09]], [[15.23, 84.04, 84.04, 29.87, 55.30, 53.69], [18.09, 83.94, 83.79, 30.15, 53.90, 53.97]]] },
+  vqa: { name: 'VQA', sub: 'reasoning prompts', d: [1.5, 3.8, -0.6, 2.0, 4.5], cols: ['TextVQA', 'VQAv2', 'DocVQA', 'ChartQA', 'InfoVQA'], avg: true, cap: 'General VQA with the reasoning prompts of LMMs-Eval.',
+    rows: [[[58.58, 64.96, 61.68, 58.40, 35.56, 55.83], [61.50, 65.74, 66.38, 57.20, 36.01, 57.37]], [[39.70, 50.04, 45.53, 46.40, 26.34, 41.60], [42.38, 55.64, 48.02, 52.00, 29.18, 45.44]], [[68.92, 71.08, 85.01, 74.60, 67.27, 73.37], [67.26, 70.36, 84.07, 76.60, 65.39, 72.74]], [[10.64, 38.56, 11.31, 9.40, 14.44, 16.87], [10.66, 47.40, 11.17, 9.80, 15.30, 18.87]], [[56.18, 67.06, 69.69, 45.20, 43.22, 56.27], [53.92, 67.20, 71.12, 68.00, 43.52, 60.75]]] },
+  if: { name: 'Instruction following', sub: 'MIA · MM-IFEval', d: [3.6, 2.2, 4.8, 2.9, 4.2], cols: ['MIA-Bench', 'MM-IFEval'], avg: false, cap: 'Judged with Qwen3.8 27B; gain computed on the mean of the two benchmarks.',
+    rows: [[[42.76, 24.40], [47.38, 26.99]], [[25.99, 17.20], [29.13, 18.53]], [[46.86, 31.43], [52.28, 35.59]], [[35.39, 19.53], [39.94, 20.75]], [[53.53, 29.62], [59.22, 32.41]]] },
+  k2: { name: 'Reasoning, 2 tok/step', sub: 'half the steps', d: [6.6, 5.0, 0.5, 4.3, 1.4], cols: R_COLS, avg: true, cap: 'Two tokens decoded per step under the same 256-token budget.',
+    rows: [[[6.48, 56.27, 43.08, 12.77, 19.70, 27.66], [9.18, 62.87, 52.95, 16.85, 29.60, 34.29]], [[18.42, 58.50, 58.85, 25.38, 43.20, 40.87], [19.41, 70.55, 67.08, 26.50, 45.70, 45.85]], [[17.76, 82.85, 83.04, 24.19, 54.50, 52.47], [18.03, 83.84, 82.50, 25.13, 55.10, 52.92]], [[9.80, 47.25, 44.27, 16.09, 28.20, 29.12], [12.40, 51.61, 51.91, 20.28, 30.80, 33.40]], [[15.76, 82.10, 80.47, 27.99, 52.70, 51.80], [17.60, 83.79, 82.75, 29.26, 52.40, 53.16]]] },
+  k4: { name: 'Reasoning, 4 tok/step', sub: 'a quarter of the steps', d: [5.2, 4.6, 0.9, 3.7, 3.8], cols: R_COLS, avg: true, cap: 'Four tokens decoded per step under the same 256-token budget.',
+    rows: [[[2.04, 47.55, 38.97, 3.25, 10.80, 20.52], [3.91, 52.55, 45.71, 7.18, 19.30, 25.73]], [[14.34, 54.83, 54.54, 21.09, 38.40, 36.64], [17.83, 62.27, 60.24, 24.39, 41.70, 41.29]], [[14.54, 83.14, 83.34, 24.70, 55.30, 52.20], [17.43, 82.70, 84.58, 25.91, 54.90, 53.11]], [[7.83, 38.08, 37.58, 14.04, 22.10, 23.92], [9.80, 43.38, 41.40, 16.83, 26.90, 27.66]], [[13.88, 73.67, 73.72, 26.50, 47.70, 47.10], [15.23, 79.52, 80.32, 28.91, 50.50, 50.90]]] },
+  gen: { name: 'Image generation', sub: 'GenEval 1 · 2 · DPG', d: [0.9, 1.3, -0.3, 1.2, 0.4], models: ['MMaDA-Base', 'MMaDA-MixCoT', 'LaViDa-O', 'Dynin-Omni', 'Lumina-DiMOO'], cols: ['GenEval 1', 'GenEval 2', 'DPG-Bench'], avg: true, cap: 'Applied to the generated visual tokens of both conditional and unconditional branches.',
+    rows: [[[52.13, 11.08, 69.87, 44.36], [52.74, 12.33, 70.83, 45.30]], [[51.60, 11.85, 69.88, 44.44], [53.37, 12.84, 71.07, 45.76]], [[82.09, 29.11, 83.18, 64.79], [81.03, 29.67, 82.93, 64.54]], [[81.86, 12.15, 85.05, 59.69], [84.42, 13.47, 84.89, 60.93]], [[86.41, 31.14, 83.53, 67.03], [86.98, 31.92, 83.42, 67.44]]] }
+};
+const UNDER = ['reasoning', 'vqa', 'if', 'k2', 'k4'];
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const summ = (d, b) => d.avg ? b[b.length - 1] : mean(b);
+const r1 = v => Math.sign(v) * Math.round(Math.abs(v) * 10 + 1e-9) / 10;
+const TABS = [
+  { k: 'reasoning', name: 'Math & science reasoning', parts: ['reasoning'], sub: 'Average of MathVision, ScienceQA (EA, LEA), MathVerse and MathVista.' },
+  { k: 'vqa', name: 'Visual question answering', parts: ['vqa'], sub: 'Average of TextVQA, VQAv2, DocVQA, ChartQA and InfoVQA, with reasoning prompts.' },
+  { k: 'if', name: 'Instruction following', parts: ['if'], sub: 'Mean of MIA-Bench and MM-IFEval.' },
+  { k: 'fast', name: 'Fewer denoising steps', parts: ['k2', 'k4'], sub: 'Reasoning average when decoding 2 or 4 tokens per step (half or a quarter of the steps).' },
+  { k: 'gen', name: 'Image generation', parts: ['gen'], sub: 'Average of GenEval (two prompt sets) and DPG-Bench.' }
+];
+function rowsOf(tab) {
+  const out = [];
+  if (tab.k === 'fast') MODELS.forEach((m, i) => ['k2', 'k4'].forEach(k => out.push({ name: m, tag: k === 'k2' ? '2 tokens / step' : '4 tokens / step', key: k, i })));
+  else { const d = RES[tab.k]; (d.models || MODELS).forEach((m, i) => out.push({ name: m, key: tab.k, i })); }
+  return out.map(r => { const d = RES[r.key], [b, o] = d.rows[r.i]; return { ...r, b: summ(d, b), o: summ(d, o), g: d.d[r.i] }; });
+}
+function buildTabs() {
+  const host = $('#rTabs');
+  TABS.forEach((t, i) => {
+    const gains = t.parts.flatMap(k => RES[k].d), up = gains.filter(x => x > 0).length;
+    const b = el('button', 'rtab'); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.k = t.k;
+    b.innerHTML = `<b>${t.name}</b><span class="g1">${fmt(r1(mean(gains)))}</span><small>avg. gain · ${up}/${gains.length} improved</small>`;
+    b.addEventListener('click', () => showTab(i, true)); host.appendChild(b);
+  });
+}
+let resSeen = false, curTab = 0;
+function showTab(i, animate) {
+  curTab = i; const t = TABS[i], rows = rowsOf(t), host = $('#dumb');
+  host.classList.toggle('tight', t.k === 'fast');
+  $$('#rTabs .rtab').forEach((b, k) => b.setAttribute('aria-selected', k === i));
+  $('#rTitle').textContent = t.name; $('#rSub').textContent = t.sub;
+  /* the scale is the gain itself (points over the same model without Denoising Residuals), so differences are visible */
+  const gs = rows.map(r => r.g), mx = Math.max(...gs), mn = Math.min(0, ...gs);
+  const stepT = mx - mn > 5 ? 2 : mx - mn > 2.5 ? 1 : .5, lo = Math.floor(mn / stepT) * stepT, hi = Math.ceil((mx + .2) / stepT) * stepT;
+  const pct = v => ((v - lo) / (hi - lo) * 100).toFixed(2) + '%', ticks = []; for (let v = lo; v <= hi + 1e-9; v += stepT) ticks.push(+v.toFixed(2));
+  host.innerHTML = '';
+  rows.forEach((r, k) => {
+    if (k && t.k === 'fast' && r.key === 'k2') host.appendChild(el('div', 'sep'));
+    const nm = el('div', 'nm'); nm.textContent = r.name; if (r.tag) nm.appendChild(el('small', null, r.tag));
+    if (t.k === 'fast' && r.key === 'k4') nm.firstChild.textContent = '';
+    const tr = el('div', 'tr');
+    ticks.forEach(v => { const g = el('div', 'gl' + (v === 0 ? ' zero' : '')); g.style.left = pct(v); tr.appendChild(g); });
+    const bar = el('div', 'gbar2' + (r.g < 0 ? ' neg' : '')); bar.title = `${r.b.toFixed(2)} → ${r.o.toFixed(2)}`;
+    const place = done => { const v = done ? r.g : 0; bar.style.left = pct(Math.min(0, v)); bar.style.width = (Math.abs(v) / (hi - lo) * 100).toFixed(2) + '%'; };
+    place(!animate || reduced); tr.appendChild(bar);
+    const gn = el('div', 'gn' + (r.g < 0 ? ' neg' : '')); gn.innerHTML = `${fmt(r.g)}<small>${r.b.toFixed(1)} → ${r.o.toFixed(1)}</small>`;
+    host.append(nm, tr, gn);
+    if (animate && !reduced) setTimeout(() => requestAnimationFrame(() => place(true)), 60 + k * 60);
+  });
+  const ax = el('div', 'axis'); ticks.forEach(v => { const sp = el('span', null, v === 0 ? '0' : fmt(v, stepT < 1 ? 1 : 0)); sp.style.left = pct(v); ax.appendChild(sp); });
+  host.append(el('div', 'ax-l'), ax, el('div', 'ax-l', 'gain (pts)'));
+  /* per-benchmark tables */
+  const tw = $('#rTables'); tw.innerHTML = '';
+  t.parts.forEach(key => {
+    const d = RES[key], models = d.models || MODELS, heads = ['Model', '', ...d.cols, ...(d.avg ? ['Avg'] : []), 'Gain'];
+    let h = (t.parts.length > 1 ? `<caption>${d.name}</caption>` : '') + '<thead><tr>' + heads.map(x => `<th>${x}</th>`).join('') + '</tr></thead><tbody>';
+    d.rows.forEach(([b, o], mi) => {
+      const cell = (v, other) => `<td>${v > other ? `<b>${v.toFixed(2)}</b>` : v.toFixed(2)}</td>`;
+      h += `<tr><td class="model" rowspan="2">${models[mi]}</td><td>Baseline</td>${b.map((v, k) => cell(v, o[k])).join('')}<td></td></tr>`;
+      h += `<tr class="ours"><td><b>+ Ours</b></td>${o.map((v, k) => cell(v, b[k])).join('')}<td><span class="delta ${d.d[mi] > 0 ? 'up' : 'down'}">${fmt(d.d[mi])}</span></td></tr>`;
+    });
+    const w = el('div', 'table-wrap'), tb = el('table', 'data'); tb.innerHTML = h + '</tbody>'; w.appendChild(tb); tw.appendChild(w);
+  });
+  $('#rCap').textContent = t.parts.map(k => RES[k].cap).join(' ');
+}
+buildTabs(); showTab(0, false);
+if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => { if (es[0].isIntersecting && !resSeen) { resSeen = true; showTab(curTab, true); io.disconnect(); } }, { threshold: .35 }); io.observe($('#dumb')); }
+
+/* ========================= analysis ========================= */
+const ABL = {
+  corr: { cap: 'Full residual: no correction. Global clock: one clock shared by all tokens. State clocks: one clock per token state.',
+    rows: [['Full residual', 35.95, 32.61, 3.2, 3.1], ['Global clock', 36.69, 33.30, 4.0, 3.8], ['State clocks', 37.47, 34.09, 4.8, 4.6, 1]] },
+  beta: { cap: 'Every tested β improves over the baseline; β = 0.3 is best on both models, matching the value selected on M³CoT.',
+    rows: [['β = 0.1', 35.84, 32.70, 3.1, 3.2], ['β = 0.2', 37.15, 33.80, 4.4, 4.3], ['β = 0.3', 37.47, 34.09, 4.8, 4.6, 1], ['β = 0.5', 37.25, 32.36, 4.5, 2.9]] },
+  site: { cap: 'Carrying MLP outputs reverses the effect; on attention outputs, the following MLP can process and refine the carried information.',
+    rows: [['MLP output', 31.46, 28.41, -1.3, -1.1], ['Attention output', 37.47, 34.09, 4.8, 4.6, 1]] },
+  tokens: { cap: 'Decoded positions alone give little; masked positions recover most of the gain; all response positions work best.',
+    rows: [['Decoded only', 33.95, 29.13, 1.2, -0.4], ['Masked only', 36.54, 33.98, 3.8, 4.5], ['All positions', 37.47, 34.09, 4.8, 4.6, 1]] }
+};
+function renderAbl(k) {
+  const d = ABL[k], root = $('#abl'), lo = -2, hi = 7, pct = v => (v - lo) / (hi - lo) * 100;
+  root.innerHTML = '';
+  root.append(el('div', 'th', 'Variant'), el('div', 'th', 'LaViDa · base 32.7'), el('div', 'th', 'MMaDA-MixCoT · base 29.5'));
+  d.rows.forEach(r => {
+    root.appendChild(el('div', 'nm' + (r[5] ? ' fin' : ''), r[0]));
+    [0, 1].forEach(mi => {
+      const g = r[3 + mi], c = el('div', 'abar'), z = el('div', 'z'); z.style.left = pct(0) + '%';
+      const b = el('div', 'b' + (r[5] ? ' fin' : '') + (g < 0 ? ' neg' : '')); b.style.left = Math.min(pct(0), pct(g)) + '%'; b.style.width = Math.abs(pct(g) - pct(0)) + '%';
+      const v = el('span', 'v'); v.innerHTML = `${fmt(g)}<span class="sc"> · ${r[1 + mi].toFixed(1)}</span>`; v.style.left = `calc(${pct(Math.max(g, 0))}% + 6px)`;
+      c.append(z, b, v); root.appendChild(c);
+    });
+  });
+  $('#ablCap').textContent = d.cap;
+}
+$('#ablTabs').addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (!b) return; $$('#ablTabs [role=tab]').forEach(t => t.setAttribute('aria-selected', t === b)); renderAbl(b.dataset.k); });
+renderAbl('corr');
+
+
+/* ========================= qualitatives ========================= */
+const QR = [
+  { img: 'idaho', q: 'Which state is highlighted? A. Idaho B. Wyoming C. Utah D. California', m: 'LaViDa-O', ba: 'C', oa: 'A',
+    b: 'To determine which state is highlighted, we need to identify the highlighted state on the map. The highlighted state is located in the northwestern region of the United States. So the answer is [r:C]',
+    o: 'To solve the problem, we need to identify the highlighted state on the map [...] The image is a map of the United States with one state highlighted in a darker shade. This state is located in the northwest region of the country. The highlighted state is located in the northwest region of the United States. [g:By examining the map, we can see that this state is Idaho]. Therefore, the answer is Idaho. The answer is [g:A]' },
+  { img: 'triangle', q: 'What is the perimeter of the shape?', m: 'MMaDA-MixCoT', ba: '4', oa: '6',
+    b: '<think> To find the perimeter of the triangle, we need to add the lengths of all three sides. The triangle has a base of 2 in each and a height of 2 in. Therefore, the perimeter is [r:2 + 2 + 2 = 4] in. </think> [r:4]',
+    o: '<think> To find the perimeter of the triangle, we need to add the lengths of all three sides. The triangle has a length of 2 in each side. Therefore, the perimeter is [g:2 + 2 + 2 = 6]. </think> [g:6]' },
+  { img: 'square', q: 'Let PQRS be a square piece of paper. P is folded onto R and then Q is folded onto S. The area of the resulting figure is 9 square inches. Find the perimeter of square PQRS.', m: 'LaViDa-O', ba: '12√2', oa: '24',
+    b: 'Let s be the side length of the square. Then, the area of the square is s². The area of the resulting figure is [r:s² − (1/2)s² = (1/2)s²]. We are given that the area of the resulting figure is 9 square inches, so we have (1/2)s² = 9. Solving for s, we get s² = 18. Therefore, the side length of the square is s = √18 = 3√2. The perimeter of the square is 4s = 4(3√2) = [r:12√2]. Therefore, the answer is [r:C].',
+    o: 'Let s be the side length of square PQRS. Then, the area of square PQRS is s². When P is folded onto R and Q is folded onto S, the area of the resulting figure is [g:s² − (1/2)s² − (1/4)s² = (1/4)s²]. We are given that the area of the resulting figure is 9 square inches, so we have the equation (1/4)s² = 9. Solving for s, we get s² = 36. Therefore, the side length of square PQRS is √36 = 6 inches. The perimeter of square PQRS is 4 × 6 = [g:24 inches]. Therefore, the answer is [g:24].' },
+  { img: 'southmap', q: 'Which of these states is farthest south? A. Missouri B. Michigan C. Maine D. Oregon', m: 'MMaDA-MixCoT', ba: 'B', oa: 'A',
+    b: '<think> To determine which state is farthest south, we need to consider the geographical position of each state in the United States. The map shows that [r:Michigan is located in the Midwest, which is the northernmost state]. Therefore, the correct answer is B. </think> [r:B]',
+    o: '<think> To determine which state is farthest south, we need to consider the geographical position on the map. The map shows that [g:Missouri is the lowest state, indicating it is farthest south]. Therefore, the correct answer is (A). </think> [g:A]' },
+  { img: 'blocks', q: 'We have a large number of blocks of 1 cm × 2 cm × 4 cm. We will try to put as many of these blocks as possible into a box of 4 cm × 4 cm × 4 cm so that we were able to close the box with a lid. How many blocks fit in?', m: 'LaViDa-Reason', ba: '1', oa: '8',
+    b: "To determine how many blocks fit into the box, we need to compare the dimensions of the blocks with the dimensions of the box. The dimensions of the blocks are 1 cm by 2 cm by 4 cm, and the dimensions of the box are 4 cm by 4 cm by 4 cm.\n\nFirst, let's calculate how many blocks fit along each dimension of the box:\n\n1. Along the length of the box (4 cm):\n  - Each block is 1 cm long.\n  - 4 blocks can fit along the length of the box.\n\n2. Along the width of the box (4 cm):\n  - Each block is 2 cm wide.\n  - 2 blocks can fit along the width of the box.\n\n3. Along the height of the box (4 cm):\n  - Each block is 4 cm high.\n  - 1 block can fit along the height of the box.\nSince the box is a cube and all its dimensions are 4 cm, [r:the limiting factor is the number of blocks that can fit along the height of the box]. Therefore, the number of blocks that fit into the box is \\boxed{[r:1]}.",
+    o: "To determine how many blocks can fit into the larger box, we need to calculate the volume of both the block and the larger box and then see how many times the volume of the block fits into the volume of the larger box.\n\nFirst, let's calculate the volume of one block:\n\nVolume of one block = 1 cm × 2 cm × 4 cm = 8 cm³\n\nNext, let's calculate the volume of the larger box:\n\nVolume of the larger box = 4 cm × 4 cm × 4 cm = 64 cm³\n\nNow, we determine how many blocks can fit into the larger box by dividing the volume of the larger box by the volume of one block:\n\n[g:Number of blocks = 64 / 8 = 8]\n\nThus, the number of blocks that can fit into the larger box is: \\boxed{[g:8]}" },
+  { img: 'matches', q: 'You can make only one rectangle with the perimeter consisting of 6 matches (see the picture). How many different rectangles with the perimeter consisting of 14 matches can you compose?', m: 'LaViDa-Reason', ba: '13', oa: '3',
+    b: "To determine the number of different rectangles that can be formed using 14 matches, we need to consider the dimensions of the rectangles and how they can be arranged. The key is to find all the pairs of integers whose sum is 14, as each match represents one side of the rectangle. [r:Let's list all the possible pairs of integers whose sum is 14:]\n\n1. (1, 13)\n2. (2, 12)\n3. (3, 11)\n4. (4, 10)\n5. (5, 9)\n6. (6, 8)\n7. (7, 7)\n8. (8, 6)\n9. (9, 5)\n10. (10, 4)\n11. (11, 3)\n12. (12, 2)\n13. (13, 1)\n\n[r:Each of these pairs corresponds to a different rectangle] that can be formed using 14 matches. Therefore, the number of different rectangles that can be formed using 14 matches is \\boxed{[r:13]}.",
+    o: "To determine the number of different rectangles that can be formed with a perimeter of 14 matches, we need to consider the possible lengths and widths of the rectangle. The perimeter of a rectangle is given by the formula [g:P = 2(l + w)], where l is the length and w is the width. For a perimeter of 14 matches, we have:\n\n2(l + w) = 14\n\n[g:l + w = 7]\n\nWe need to find all pairs of integers (l, w) that satisfy this equation. Let's list them:\n1. (l, w) = [g:(1, 6)]\n\n2. (l, w) = [g:(2, 5)]\n\n3. (l, w) = [g:(3, 4)]\n\nCounting these pairs, we can see that there are 3 different rectangles that can be formed with a perimeter of 14 matches.\n\nThus, the number of different rectangles that can be formed with a perimeter of 14 matches is \\boxed{[g:3]}." },
+  { img: 'cubes', q: 'The construction in the picture is built of cubes of the same size and weighs 189 grams. How many grams does one cube weigh?', m: 'LaViDa', ba: '7 g', oa: '21 g',
+    b: 'To determine the weight of one cube, we need to divide the total weight of the structure by the number of cubes in the structure. The total weight of the structure is 189 grams, and [r:there are 27 cubes]. Therefore, the weight of one cube is calculated as follows:\n\nWeight of one cube = Total weight of the structure / Number of cubes\nWeight of one cube = 189 grams / 27 cubes\n[r:Weight of one cube = 7 grams]\n\nThus, each cube weighs [r:7 grams].',
+    o: 'To determine the weight of one cube, we need to divide the total weight of the structure by the number of cubes it makes up. Since [g:the structure is made of 9 cubes] and weighs 189 grams, we calculate the weight of one cube as follows:\n\nWeight of one cube = Total weight / Number of cubes = 189 grams / 9\n\nPerforming the division gives us:\n\n[g:Weight of one cube = 21 grams]\n\nTherefore, each cube weighs [g:21 grams].' }
+];
+const QV = [
+  { img: 'kitten', q: 'Is the kitten sleeping?', m: 'LaViDa-O', ba: 'Yes', oa: 'No',
+    b: "1. The kitten is lying down on the desk. 2. [r:The kitten's eyes are closed]. 3. The kitten's body appears relaxed. 4. The kitten is likely sleeping. Answer: [r:Yes]",
+    o: "Determine if the kitten is sleeping by observing its eyes and body. If the kitten's eyes are closed and its body is relaxed, it is likely sleeping. If the kitten's eyes are open and its body is alert, it is not sleeping. Since [g:the kitten's eyes are open] and its body is alert, it is not sleeping. Answer: [g:No]" },
+  { img: 'sign', q: 'What shape is the blue sign?', m: 'MMaDA-MixCoT', ba: 'Square', oa: 'Rectangle',
+    b: '<think> The blue sign is a square. </think> [r:Square]', o: '<think> The blue sign is rectangular. </think> [g:Rectangle]' },
+  { img: 'letter', q: 'What letter is in the black circle?', m: 'LaViDa-O', ba: 'S', oa: 'r',
+    b: 'To determine the letter in the black circle, we need to closely examine the image. The black circle is located in the center of the shirt, and the letter inside it is clearly visible. Answer: [r:S]',
+    o: "To determine the letter in the black circle, we need to closely examine the image provided. The black circle is located in the center of the image, and it contains a single letter. Upon careful observation, it is clear that the letter inside the black circle is 'r'. Therefore, the answer is 'r'. Answer: [g:r]" },
+  { img: 'beer', q: 'What is the brand?', m: 'MMaDA-MixCoT', ba: 'Old', oa: 'Old Chub',
+    b: '<think> The brand is Old beer </think> [r:Old]',
+    o: '<think> To determine the brand, we need to analyze the text on the can. The can reads "Old Chub" and "Original Pilsner Lager." This indicates that the brand is Old Chub. </think> [g:Old Chub]' },
+  { img: 'jerseys', q: 'What club do they represent?', m: 'LaViDa-Reason', ba: 'Rangers', oa: 'Seals',
+    b: 'To determine which team [...] The uniform on the right mentions "Seals" and has the number 55. 3. [r:The term "Seals" is historically associated with the New York Rangers], specifically the mascot of the New York Rangers. [...] Given this information, the team they represent is the New York Rangers. \\boxed{[r:Rangers]}',
+    o: 'To determine which club [...] The jersey on the right says "Seals" and has the number 55. 3. The name "Demarco" is not associated with any NHL team. 4. [g:The name "Seals" is associated with an NHL team] [...] Given this information, the jerseys represent the Seals. Answer: [g:Seals]' },
+  { img: 'banner', q: 'What does the banner say that the men are holding in the front?', m: 'LaViDa-Reason', ba: 'incomplete', oa: 'complete',
+    b: 'Qatar', o: "Qatar [g:It's Time To Lead]!" },
+  { img: 'skater', q: 'Where is he looking?', m: 'LLaDA-V', ba: 'Up', oa: 'Down',
+    b: 'To determine where the person is looking [...] 1. Observation of Posture: The person is in mid-air, performing a skateboard trick. Their body is angled upwards, and [r:their head is positioned in such a way that their eyes are directed upwards]. 2. Direction of Gaze: The tilt of the person\'s head and the position of their eyes are aligned with the sky [...] we can conclude that the person is looking up. Answer: [r:Up]',
+    o: "To determine where the person is looking [...] 1. The person is performing a skateboarding trick, which involves being in the air. 2. [g:When someone is in the air, they typically look down to maintain their balance and control their landing]. 3. The person's body is extended forward, and their arms are outstretched for balance. 4. Their head is positioned downward, which is consistent with looking down while performing the trick. [...] we can conclude that the person is looking down. Answer: [g:down]" },
+  { img: 'zip', q: 'What is the zip code of google inc.?', m: 'LLaDA-V', ba: '90403', oa: '94043',
+    b: 'To determine the zip code of Google Inc., we need to carefully examine the text provided in the image. The text states: "Manufactured for Google Inc. Mountain View, CA 90403." 1. Identify the relevant part of the text: "Manufactured for Google Inc. Mountain View, CA 90403." 2. Extract the zip code from the text: The zip code in the text is 90403. Therefore, the zip code of Google Inc. is 90403. Answer: [r:90403]',
+    o: 'To determine the zip code of Google Inc., we need to carefully examine the text provided in the image. The relevant information is: "Manufactured for Google Inc., Mountain View, CA, 94043." Step-by-step reasoning: 1. Identify the address format in the text: "Mountain View, CA, 94043." 2. Extract the zip code from the address format: "94043." Therefore, the zip code of Google Inc. is 94043. Answer: [g:94043]' }
+];
+const QG = [
+  ['three stone kangaroos', 'MMaDA-Base'], ['a photo of a cake and a zebra', 'MMaDA-Base'], ['a turtle to the right of a cat on top of two striped donuts', 'Lumina-DiMOO'],
+  ['a photo of four donuts', 'MMaDA-MixCoT'], ['two purple flowers in front of three dog', 'MMaDA-MixCoT'], ['six croissants and a wooden bear', 'Lumina-DiMOO'],
+  ['a photo of four knifes', 'Dynin-Omni'], ['two wooden lions', 'Dynin-Omni'], ['a white motorcycle and two striped flowers', 'LaViDa-O'],
+  ['a photo of three hot dogs', 'Lumina-DiMOO'], ['three pink chairs', 'LaViDa-O'], ['a penguin and three pink cows', 'Lumina-DiMOO'],
+  ['a chair to the left of a white car', 'MMaDA-Base'], ['three plastic giraffes', 'Dynin-Omni'], ['a photo of a red cake and a purple chair', 'Dynin-Omni'],
+  ['A clear glass filled with vibrant orange juice sits to the right of a white ceramic plate, which cradles two slices of golden-brown toast generously spread with melting butter. The plate and glass are positioned on a light wooden table, with a patterned napkin folded neatly beside them. Sunlight filters through a nearby window, casting a warm glow on the breakfast setup and highlighting the texture of the freshly baked toast.', 'LaViDa-O'],
+  ['a massive tornado with a swirling gray funnel cloud, tearing through the landscape with debris flying around its base. At the top of the vortex, a small wooden house, with its windows shattered and roof partially torn off, is being lifted into the air. The tornado is moving across an open field, and the sky above is a menacing shade of dark gray', 'Lumina-DiMOO'],
+  ['An outdoor scene featuring a textured gravel driveway where a bright orange basketball rests to the left of two black and white soccer balls. The driveway is bordered by a patch of green grass, and the balls cast soft shadows on the ground due to the overhead sunlight. In the background, there is a glimpse of a wooden fence that marks the boundary of the property.', 'MMaDA-MixCoT']
+];
+/* image files are named by their position in the paper's grid; the page shows them in its own order (cat and turtle first) */
+QG.forEach((g, i) => g.push(i));
+[QG[0], QG[2]] = [QG[2], QG[0]];
+const genSrc = (i, tag) => { const f = QG[i][2]; return `assets/qualitatives/generation/r${Math.floor(f / 3)}c${f % 3}_${tag}.webp`; };
+function marked(text) {
+  const frag = document.createDocumentFragment(); const re = /\[(r|g):([^\]]*)\]/g; let last = 0, m;
+  while ((m = re.exec(text))) { if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index))); frag.appendChild(el('span', m[1], m[2])); last = re.lastIndex; }
+  if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+  return frag;
+}
+function textViewer(list, dir) {
+  const wrap = el('div', 'viewer'), picker = el('div', 'picker'), view = el('div', 'view'); let cur = 0;
+  const show = i => {
+    cur = (i + list.length) % list.length; const x = list[cur];
+    $$('.pick', picker).forEach((p, k) => p.setAttribute('aria-selected', k === cur));
+    view.innerHTML = '';
+    const top = el('div', 'view-top'), im = el('img'); im.src = `assets/qualitatives/${dir}/${x.img}.webp`; im.alt = x.q; top.appendChild(im);
+    const info = el('div'); info.append(el('div', 'qq', x.q), el('div', 'mm', `Model: ${x.m}`));
+    top.appendChild(info); view.appendChild(top);
+    const ans = el('div', 'answers');
+    [['base', x.m, x.b, '✗ ' + x.ba], ['ours', x.m + ' + Ours', x.o, '✓ ' + x.oa]].forEach(([cls, who, txt, v]) => { const a = el('div', 'ans ' + cls), hd = el('div', 'hd'); hd.append(el('b', null, who), el('span', 'verdict', v)); a.appendChild(hd); a.appendChild(marked(txt)); ans.appendChild(a); });
+    view.appendChild(ans);
+  };
+  list.forEach((x, i) => { const b = el('button', 'pick'); b.type = 'button'; const im = el('img'); im.src = `assets/qualitatives/${dir}/${x.img}.webp`; im.alt = ''; im.loading = 'lazy'; const t = el('div'); t.append(el('b', null, x.m), el('span', null, x.q)); b.append(im, t); b.onclick = () => show(i); picker.appendChild(b); });
+  wrap.append(picker, view); show(0); return wrap;
+}
+function genViewer() {
+  const wrap = el('div', 'gen-view'), cmp = el('div', 'compare'), ib = el('img'), io = el('img', 'top'), handle = el('div', 'handle');
+  const l1 = el('span', 'cl l', 'Baseline'), l2 = el('span', 'cl rr', '+ Ours'), rng = el('input');
+  rng.type = 'range'; rng.min = 0; rng.max = 100; rng.value = 50; rng.setAttribute('aria-label', 'Slide to compare baseline and Denoising Residuals');
+  rng.addEventListener('input', () => cmp.style.setProperty('--x', rng.value + '%'));
+  cmp.append(ib, io, handle, l1, l2, rng);
+  const side = el('div', 'gen-side'), q = el('div', 'qq'), mm = el('div', 'mm'), thumbs = el('div', 'thumbs'); side.append(q, mm, thumbs);
+  const show = i => { const [p, model] = QG[i]; ib.src = genSrc(i, 'base'); io.src = genSrc(i, 'ours'); ib.alt = `${model}: ${p}`; io.alt = `${model} + Denoising Residuals: ${p}`; q.textContent = p; mm.innerHTML = `<b style="color:var(--ink)">${model}</b> · drag to compare: left baseline, right + Denoising Residuals`; l1.textContent = model; $$('button', thumbs).forEach((t, k) => t.setAttribute('aria-selected', k === i)); rng.value = 50; cmp.style.setProperty('--x', '50%'); };
+  QG.forEach((g, i) => { const b = el('button'); b.type = 'button'; b.title = g[0]; const im = el('img'); im.src = genSrc(i, 'ours'); im.alt = g[0]; im.loading = 'lazy'; b.appendChild(im); b.onclick = () => show(i); thumbs.appendChild(b); });
+  wrap.append(cmp, side); show(0);
+  let touched = false; ['pointerdown', 'input', 'keydown'].forEach(ev => cmp.addEventListener(ev, () => { touched = true; }));
+  if (!reduced) setTimeout(() => { if (touched) return; const t0 = performance.now(), f = now => { if (touched) return; const k = (now - t0) / 1600; if (k > 1) { cmp.style.setProperty('--x', '50%'); return; } cmp.style.setProperty('--x', (50 + Math.sin(k * Math.PI * 2) * 20) + '%'); requestAnimationFrame(f); }; requestAnimationFrame(f); }, 300);
+  return wrap;
+}
+function renderQ(k) { const v = $('#qView'); v.innerHTML = ''; v.appendChild(k === 'reasoning' ? textViewer(QR, 'reasoning') : k === 'vqa' ? textViewer(QV, 'vqa') : genViewer()); }
+$('#qTabs').addEventListener('click', e => { const b = e.target.closest('[role=tab]'); if (!b) return; $$('#qTabs [role=tab]').forEach(t => t.setAttribute('aria-selected', t === b)); renderQ(b.dataset.k); });
+renderQ('reasoning');
+
+/* copy the BibTeX: the button draws a tick and pulses, and a gold sweep runs over the entry that was copied */
+(() => {
+  const btn = $('#copyBib'), lbl = btn.querySelector('.lbl'), bib = $('.bib'), pre = $('#bibText'); let tm = 0;
+  const done = () => {
+    btn.classList.remove('done'); bib.classList.remove('flash'); void btn.offsetWidth;
+    btn.classList.add('done'); bib.classList.add('flash'); lbl.textContent = 'Copied';
+    clearTimeout(tm); tm = setTimeout(() => { btn.classList.remove('done'); bib.classList.remove('flash'); lbl.textContent = 'Copy'; }, 1800);
+  };
+  const fallback = () => { const sel = getSelection(), r = document.createRange(); r.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(r); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} sel.removeAllRanges(); if (ok) done(); };
+  btn.addEventListener('click', () => { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(pre.textContent).then(done, fallback); else fallback(); });
+})();
+
+</script>
+</body>
+</html>
