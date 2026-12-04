@@ -4,4 +4,4 @@
 
 Code coming soon.
 
-Project page: https://aimagelab.github.io/denoising_residuals/
+Project page: https://aimagelab.github.io/DenoisingResiduals/
