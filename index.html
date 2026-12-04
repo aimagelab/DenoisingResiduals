@@ -107,6 +107,8 @@
     @media (max-width: 400px) { .affils .af { white-space: normal; } }
     .affils .eq { font-size: .92em; }
     .affils sup { margin: 0 2px 0 0; }
+    .authors a { color: inherit; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat; transition: background-size .25s ease; }
+    .authors a:hover, .authors a:focus-visible { background-size: 100% 1.5px; text-decoration: none; }
     .authors .tbd { color: var(--muted); font-weight: 500; font-style: italic; }
     .affils { color: var(--muted); font-size: .88rem; margin-top: 4px; }
     .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; position: relative; z-index: 3; }
@@ -476,7 +478,7 @@
           <span class="line">the <span class="clocks">clocks</span><span class="nail" id="nail" role="img" aria-label="."></span></span>
         </h1>
         <p class="sub">Training-Free <span class="method"><span class="mtxt">Denoising Residuals</span></span> for Multimodal Diffusion Language Models</p>
-        <div class="authors"><div class="arow"><span>Federico Melis<sup>*1</sup></span><span>Thomas Bertolani<sup>*1,2</sup></span><span>Leonardo Zini<sup>1</sup></span><span>Alberto Compagnoni<sup>1,2</sup></span></div><div class="arow"><span>Sara Sarto<sup>1</sup></span><span>Marcella Cornia<sup>1</sup></span><span>Lorenzo Baraldi<sup>1</sup></span></div></div>
+        <div class="authors"><div class="arow"><span><a href="https://scholar.google.com/citations?user=waLQj5kAAAAJ" target="_blank" rel="noopener">Federico Melis</a><sup>*1</sup></span><span><a href="https://scholar.google.com/citations?hl=it&amp;user=6OxdHKcAAAAJ" target="_blank" rel="noopener">Thomas Bertolani</a><sup>*1,2</sup></span><span><a href="https://leonardozini.github.io/" target="_blank" rel="noopener">Leonardo Zini</a><sup>1</sup></span><span><a href="https://github.com/alcompa" target="_blank" rel="noopener">Alberto Compagnoni</a><sup>1,2</sup></span></div><div class="arow"><span><a href="https://sarasarto.github.io/" target="_blank" rel="noopener">Sara Sarto</a><sup>1</sup></span><span><a href="https://aimagelab-legacy.ing.unimore.it/imagelab/person.asp?idpersona=90" target="_blank" rel="noopener">Marcella Cornia</a><sup>1</sup></span><span><a href="https://ailb-web.ing.unimore.it/~lorenzo/" target="_blank" rel="noopener">Lorenzo Baraldi</a><sup>1</sup></span></div></div>
         <div class="affils"><div><span class="af"><sup>1</sup>University of Modena and Reggio Emilia</span><span class="af"><sup>2</sup>University of Pisa</span></div><div class="eq"><sup>*</sup>Equal contribution</div></div>
         <div class="cta">
           <span class="btn off" title="The link will be added once the paper is public">
@@ -789,7 +791,7 @@ function tooltip(host) {
   function build(drop) {
     measure();
     R = Math.max(12, .25 * em); gap = Math.max(4, .07 * em); ropeW = Math.max(2, .032 * em); shank = Math.max(1.6, nail.r * .42);
-    const half = .42 * em, L = 2 * half + Math.PI * shank;
+    const half = .48 * em, L = 2 * half + Math.PI * shank;
     depth = half + gap + 2 * R + 6;
     const segL = Math.max(3, Math.min(5.5, shank * 1.5));
     N = Math.max(14, Math.ceil(L / segL) + 1);
@@ -867,10 +869,12 @@ function tooltip(host) {
       if (d < m) { p.x = nail.x + dx / d * m; p.y = nail.y + dy / d * m; }
     }
   }
+  let touch = false; const HANG_DAMP = .9965;
   function collide() {
     const rc = shank + ropeW / 2, mus = 2.2, muk = 1.4;
     for (let i = 0; i < N; i++) { /* rope on the nail shank, with Coulomb friction */
       const p = P[i], dx = p.x - nail.x, dy = p.y - nail.y, d = Math.hypot(dx, dy);
+      if (d < rc + 1) touch = true;
       if (d >= rc || d < 1e-6 || !p.w) continue;
       const nx = dx / d, ny = dy / d, pen = rc - d;
       p.x += nx * pen; p.y += ny * pen;
@@ -932,8 +936,10 @@ function tooltip(host) {
     }
   }
   function step(dt) {
-    const h = dt / SUB, g = 32 * em * h * h, damp = .9992;
+    const h = dt / SUB, g = 32 * em * h * h;
     for (let s = 0; s < SUB; s++) {
+      /* free fall keeps almost all its speed; once the rope hangs on the nail, swings die out within about a second */
+      const damp = (touch || pin >= 0) && !grabbed ? HANG_DAMP : .9992; touch = false;
       for (const p of P) {
         if (!p.w) continue;
         const vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + g;
@@ -1055,7 +1061,6 @@ function tooltip(host) {
   let rw = innerWidth, rt; addEventListener('resize', () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rt); rt = setTimeout(() => { build(false); wake(); draw(); }, 120); });
   const start = () => setTimeout(() => { build(!reduced); draw(); loop(); }, reduced ? 0 : 350);
   (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start);
-  window.__rope = { times: () => [clockTime(true), clockTime(false)], stats: () => ({ N, R, nail, pin, stretch: CONS.slice(0, N - 1).reduce((s, c) => s + Math.hypot(P[c[1]].x - P[c[0]].x, P[c[1]].y - P[c[0]].y), 0) / CONS.slice(0, N - 1).reduce((s, c) => s + c[2], 0), clocks: K.map(k => ({ x: P[k.c].x, y: P[k.c].y })), asleep }) };
 })();
 
 /* draggable answer cards */
@@ -1401,7 +1406,6 @@ function tooltip(host) {
   let first = true;
   if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible && first) { first = false; if (chap === 0 && step === 1) { shown = -1; go(0, 1); } } run(); }, { threshold: .35 }).observe($('#ex'));
   else { visible = true; run(); }
-  window.__ex = { go, show: (c, s) => go(c, s), pause: () => setPlaying(false) };
 })();
 
 /* ========================= results: before / after ========================= */
