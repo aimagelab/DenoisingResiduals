@@ -122,6 +122,9 @@
     .btn svg { width: 17px; height: 17px; }
     .btn:hover { text-decoration: none; transform: translateY(-1px); box-shadow: var(--shadow); }
     .btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+    /* the paper link: flat navy, the page's theme colour */
+    .btn.paper { background: var(--navy); border-color: var(--navy); color: #fff; transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
+    .btn.paper:hover { background: var(--blue); border-color: var(--blue); }
     .btn.off { color: var(--muted); background: var(--panel); cursor: default; }
     .btn.off:hover { transform: none; box-shadow: none; }
     .hero-visual { position: relative; min-height: 440px; }
@@ -468,7 +471,6 @@
       <a href="#analysis">Analysis</a>
       <a href="#examples">Examples</a>
       <a href="#bibtex">BibTeX</a>
-      <span class="pill soon" title="The code will be released soon">Code · soon</span>
     </div>
   </div>
 </nav>
@@ -487,10 +489,10 @@
         <div class="authors"><div class="arow"><span><a href="https://scholar.google.com/citations?user=waLQj5kAAAAJ" target="_blank" rel="noopener">Federico Melis</a><sup>*1</sup></span><span><a href="https://scholar.google.com/citations?hl=it&amp;user=6OxdHKcAAAAJ" target="_blank" rel="noopener">Thomas Bertolani</a><sup>*1,2</sup></span><span><a href="https://leonardozini.github.io/" target="_blank" rel="noopener">Leonardo Zini</a><sup>1</sup></span><span><a href="https://github.com/alcompa" target="_blank" rel="noopener">Alberto Compagnoni</a><sup>1,2</sup></span></div><div class="arow"><span><a href="https://sarasarto.github.io/" target="_blank" rel="noopener">Sara Sarto</a><sup>1</sup></span><span><a href="https://aimagelab-legacy.ing.unimore.it/imagelab/person.asp?idpersona=90" target="_blank" rel="noopener">Marcella Cornia</a><sup>1</sup></span><span><a href="https://ailb-web.ing.unimore.it/~lorenzo/" target="_blank" rel="noopener">Lorenzo Baraldi</a><sup>1</sup></span></div></div>
         <div class="affils"><div><span class="af"><sup>1</sup>University of Modena and Reggio Emilia</span><span class="af"><sup>2</sup>University of Pisa</span></div><div class="eq"><sup>*</sup>Equal contribution</div></div>
         <div class="cta">
-          <span class="btn off" title="The link will be added once the paper is public">
+          <a class="btn paper" href="https://arxiv.org/abs/2612.11920" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
-            Paper · soon
-          </span>
+            Paper
+          </a>
           <span class="btn off" title="The code will be released soon">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z"/></svg>
             Code · soon
@@ -679,7 +681,7 @@
              for Multimodal Diffusion Language Models}},
   author  = {Melis, Federico and Bertolani, Thomas and Zini, Leonardo and Compagnoni, Alberto
              and Sarto, Sara and Cornia, Marcella and Baraldi, Lorenzo},
-  journal = {arXiv preprint},
+  journal = {arXiv preprint arXiv:2612.11920},
   year    = {2026}
 }</pre></div>
     </div>
